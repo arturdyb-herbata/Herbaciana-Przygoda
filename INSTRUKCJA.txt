@@ -1,0 +1,124 @@
+﻿Herbaciana Przygoda  (wersja 1.6.1, dawniej PoE2 Runeshape Overlay)
+==========================================
+
+Co robi:
+Gdy w grze otworzysz okno z nagrodami (np. "Runeshape Combinations"),
+program sam je wykrywa, odczytuje nazwy (OCR Windowsa), bierze ceny
+z poe.ninja i obok każdej nagrody pokazuje cenę z ikoną Exalta/Divine:
+  ZIELONA ramka = najlepsza nagroda, CZERWONE = reszta, SZARE "?" = brak ceny.
+Po zamknięciu okna ceny znikają.
+Program nie wysyła do gry żadnych klawiszy ani kliknięć. Nie używa Claude
+ani żadnych płatnych usług, potrzebuje tylko internetu (poe.ninja).
+
+
+INSTALACJA (raz)
+----------------
+1. Zainstaluj Pythona 3.12.10 z https://www.python.org/downloads/windows/
+   Musi być 3.12. Inne wersje mogą zostać, start.bat sam znajdzie właściwą.
+2. Rozpakuj ten ZIP do dowolnego folderu.
+3. Kliknij dwa razy start.bat. Za pierwszym razem pobierze biblioteki.
+   Przy aktualizacji: podmień pliki z nowego ZIP-a i uruchom start.bat,
+   sam doinstaluje to, czego brakuje.
+
+
+UŻYWANIE
+--------
+- Uruchom start.bat. Czarne okno po chwili samo zniknie, program działa dalej w tle
+  (ikona Divine przy zegarku). Wyłączasz go tylko tam: prawy przycisk -> "Zakończ".
+- W grze ustaw "Windowed Fullscreen" (okno bez ramki). W trybie "Fullscreen"
+  nakładki nie widać.
+- Klawisze:
+    F7       = pokaż/ukryj ceny ręcznie (gdy automat czegoś nie złapie)
+    CTRL+F7  = otwórz w przeglądarce trade dla najlepszej nagrody z ostatniego okna
+    SHIFT+F7 = wybór run do omijania
+    ALT+F7   = ranking 5 najlepszych nagród (na 12 sekund)
+- Ikona Divine przy zegarku Windows (może być schowana pod strzałką ^):
+  prawy przycisk = menu z ustawieniami, rankingiem, historią i "Zakończ".
+
+
+CO POKAZUJE ETYKIETA PRZY NAGRODZIE
+-----------------------------------
+  ~5.3 [Exalt] (2×2.7) ▲12%
+  - ~5.3          = cena za wszystkie sztuki (cena sprzedażowa, domyślnie 85% poe.ninja)
+                    Divine, Exalted i Chaos liczone są zawsze w całości (100%).
+  - (2×2.7)       = przy kilku sztukach: cena za 1 sztukę
+  - ▲12% / ▼8%    = zmiana ceny w ciągu ostatniej doby (pokazuje się od 3%)
+  - gwiazdka "*"  = mało chodliwe (mały obrót), cena mniej pewna
+Na górze: kursy Divine→Exalt, Chaos→Exalt, Divine→Chaos (pełna cena rynkowa).
+
+
+LICZNIK SESJI I HISTORIA
+------------------------
+- Pasek na górze ekranu: "Sesja: X okien ~Y Div | Dziś: X okien ~Y Div".
+  Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
+  i je zamkniesz, nic się nie dolicza.
+  Wyłączysz go w menu ikony ("Licznik sesji na ekranie").
+- Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
+  cała historia i ranking; przy czyszczeniu historii zostaje kopia pliku).
+- Każde okno zapisuje się do historia.csv (otwórz z menu ikony, otwiera się w Excelu).
+
+
+ALARM DŹWIĘKOWY
+---------------
+- Gdy najlepsza nagroda jest warta co najmniej 1 Divine, program gra dźwięk.
+  Próg albo wyłączenie: menu ikony -> "Alarm dźwiękowy". Sprawdzisz: "Test dźwięku".
+  Głośność: menu ikony -> "Głośność alarmu" (10-100%, po wybraniu od razu gra próbka). Domyślnie 10%.
+- W paczce jest alarm.wav: krótka fanfara. Własny dźwięk
+  (np. nagrany dźwięk dropu Divine z gry): podmień plik alarm.wav na swój
+  (musi być WAV). Bez pliku alarm.wav gra standardowy dźwięk Windowsa.
+
+
+JEŚLI COŚ NIE DZIAŁA
+--------------------
+- Klawisze nie działają w grze: uruchom start.bat jako administrator.
+- Jakaś nagroda nie ma ceny: wyślij mi plik ostatni_odczyt.txt z folderu
+  programu (to, co program odczytał z ostatniego okna).
+- "Nie znalazłem nagród": program zapisze debug_ocr.txt i debug_ekran.png
+  w swoim folderze. Wyślij mi debug_ocr.txt.
+- Inne ustawienia (liga, klawisze, obszar ekranu) są na górze pliku
+  herbaciana_przygoda.py (otwórz Notatnikiem). F5, F6 i F9 zajmuje PoE Overlay II.
+- poe.ninja aktualizuje ceny z opóźnieniem: przy droższych rzeczach sprawdź
+  cenę na trade (CTRL+F7) przed wystawieniem.
+
+RUNY DO OMIJANIA (ostrzeżenie na czerwono)
+------------------------------------------
+- Runy po lewej stronie nagrody to wzmocnienia potworów. SHIFT+F7 (albo menu ikony ->
+  "Runy do omijania...") otwiera okienko ze wszystkimi 33 runami.
+- Klik na runę = ostrzegaj, drugi klik = nie ostrzegaj. Zapisuje się od razu.
+  Po najechaniu na runę widać na dole, co daje potworom. Esc albo SHIFT+F7 zamyka.
+- Gdy zaznaczona runa jest przy nagrodzie: czerwona ramka z czaszką na runie,
+  przerywana ramka wokół nagrody i napis z nazwą runy. Ceny pojawiają się pierwsze,
+  ostrzeżenia ułamek sekundy później.
+- Na start zaznaczona jest tylko Bloodletting (brak leechu).
+- Folder "grozne_runy" ze starszych wersji nie jest już używany, można go usunąć.
+
+CENY W SKRZYNI
+--------------
+- Otwórz skrzynię: na każdym polu, w lewym dolnym rogu, widać wartość CAŁEGO stosu
+  (ilość x cena z poe.ninja, 100%, bez procentu "Cena sprzedażowa").
+  Biały = Exalted, żółty = Divine, złote tło = stos wart 5 Div lub więcej.
+  Pod skrzynią jest suma całej zakładki.
+- Działa w zakładkach specjalnych: Currency, Delirium, Esencje, Fragmenty, Runy
+  i Augmenty (wszystkie 5 stron), Expedition, Katalizatory (Breach), Abyss, Ritual.
+- Każde pole ma na stałe przypisany przedmiot, więc puste dziś pola też zadziałają.
+- Szare "?" = poe.ninja nie ma ceny tego przedmiotu.
+- 14 dolnych pól w Currency to miejsca na cokolwiek. Program poznaje tam przedmiot
+  po ikonie. Ikony pobiera raz do folderu "ikony" (pierwsze minuty po starcie).
+- Wyłączanie: menu ikony -> "Ceny w skrzyni".
+- Po aktualizacji ze starszej wersji możesz usunąć plik runeshape_overlay.py.
+
+LICZNIK CHARMÓW
+---------------
+- W lewym górnym rogu każdego charma (dolny pasek gry) widać "×N": ile razy się użył.
+  Program czyta cyfry z ekranu i liczy tylko spadki (1/1 -> 0/1, 2/2 -> 1/2 lub 0/2).
+  Powrót ładunków nic nie dolicza. Zdjęcie, założenie i podmiana charma też nie.
+- Wynik zostaje po restarcie programu (charmy.json). Po zmianie charma wyzeruj licznik.
+- Menu ikony: "Charmy: ile razy użyte" (podsumowanie i średnia na godzinę),
+  "Charmy: wyzeruj licznik", "Licznik charmów na ekranie" (włącz/wyłącz).
+- Gdy któregoś charma nie da się odczytać, program zapisze obrazek w folderze
+  "charmy_debug". Wyślij mi go.
+
+NIC NIE WIDAĆ NA EKRANIE
+------------------------
+- Gra musi być w trybie "Windowed Fullscreen".
+- Dalej nic? Wyślij mi pliki diagnostyka.txt i program.log z folderu programu (powstaje po starcie).
