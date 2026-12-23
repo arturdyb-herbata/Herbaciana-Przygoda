@@ -1,11 +1,11 @@
-﻿Herbaciana Przygoda  (wersja 1.6.1, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.7, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
 Gdy w grze otworzysz okno z nagrodami (np. "Runeshape Combinations"),
 program sam je wykrywa, odczytuje nazwy (OCR Windowsa), bierze ceny
 z poe.ninja i obok każdej nagrody pokazuje cenę z ikoną Exalta/Divine:
-  ZIELONA ramka = najlepsza nagroda, CZERWONE = reszta, SZARE "?" = brak ceny.
+  ZIELONA etykieta = najlepsza nagroda, CZERWONE ramki = reszta, "brak ceny" = poe.ninja jej nie ma.
 Po zamknięciu okna ceny znikają.
 Program nie wysyła do gry żadnych klawiszy ani kliknięć. Nie używa Claude
 ani żadnych płatnych usług, potrzebuje tylko internetu (poe.ninja).
@@ -24,7 +24,7 @@ INSTALACJA (raz)
 UŻYWANIE
 --------
 - Uruchom start.bat. Czarne okno po chwili samo zniknie, program działa dalej w tle
-  (ikona Divine przy zegarku). Wyłączasz go tylko tam: prawy przycisk -> "Zakończ".
+  (ikona herbacianego ludka przy zegarku). Wyłączasz go tylko tam: prawy przycisk -> "Zakończ".
 - W grze ustaw "Windowed Fullscreen" (okno bez ramki). W trybie "Fullscreen"
   nakładki nie widać.
 - Klawisze:
@@ -32,16 +32,16 @@ UŻYWANIE
     CTRL+F7  = otwórz w przeglądarce trade dla najlepszej nagrody z ostatniego okna
     SHIFT+F7 = wybór run do omijania
     ALT+F7   = ranking 5 najlepszych nagród (na 12 sekund)
-- Ikona Divine przy zegarku Windows (może być schowana pod strzałką ^):
+- Ikona herbacianego ludka przy zegarku Windows (może być schowana pod strzałką ^):
   prawy przycisk = menu z ustawieniami, rankingiem, historią i "Zakończ".
 
 
 CO POKAZUJE ETYKIETA PRZY NAGRODZIE
 -----------------------------------
-  ~5.3 [Exalt] (2×2.7) ▲12%
+  ~5.3 [Exalt] 2 × 2.7 ▲12%
   - ~5.3          = cena za wszystkie sztuki (cena sprzedażowa, domyślnie 85% poe.ninja)
                     Divine, Exalted i Chaos liczone są zawsze w całości (100%).
-  - (2×2.7)       = przy kilku sztukach: cena za 1 sztukę
+  - 2 × 2.7       = przy kilku sztukach: cena za 1 sztukę
   - ▲12% / ▼8%    = zmiana ceny w ciągu ostatniej doby (pokazuje się od 3%)
   - gwiazdka "*"  = mało chodliwe (mały obrót), cena mniej pewna
 Na górze: kursy Divine→Exalt, Chaos→Exalt, Divine→Chaos (pełna cena rynkowa).
@@ -49,10 +49,11 @@ Na górze: kursy Divine→Exalt, Chaos→Exalt, Divine→Chaos (pełna cena rynk
 
 LICZNIK SESJI I HISTORIA
 ------------------------
-- Pasek na górze ekranu: "Sesja: X okien ~Y Div | Dziś: X okien ~Y Div".
+- Pasek na górze ekranu: ile okien i ile Divine w tej sesji oraz dzisiaj.
   Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
   i je zamkniesz, nic się nie dolicza.
-  Wyłączysz go w menu ikony ("Licznik sesji na ekranie").
+  Wyłączysz go w menu ikony ("Licznik sesji na ekranie"), a "Miejsce paska sesji"
+  przesuwa go na lewo, środek albo prawo.
 - Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
   cała historia i ranking; przy czyszczeniu historii zostaje kopia pliku).
 - Każde okno zapisuje się do historia.csv (otwórz z menu ikony, otwiera się w Excelu).
@@ -80,6 +81,22 @@ JEŚLI COŚ NIE DZIAŁA
 - poe.ninja aktualizuje ceny z opóźnieniem: przy droższych rzeczach sprawdź
   cenę na trade (CTRL+F7) przed wystawieniem.
 
+TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
+---------------------------------------------
+- Otwórz Temple Console. Program odczyta planszę, karty i medaliony, a po chwili pokaże:
+  ponumerowane pola i karty (co gdzie postawić po kolei) oraz tabelkę z opisem.
+  Złote = droga do celu, szare = karty z boku: mają zniknąć zamiast drogi po wyjściu.
+- Cel: jeśli na planszy jest klucz (Royal Access Chamber), prowadzi do klucza i Atziri
+  w jednym runie. Jeśli klucza nie ma, prowadzi do Architekta.
+- Po każdej postawionej karcie liczy od nowa. Najedź myszką poza planszę: dymek z opisem
+  pokoju zasłania pola i program wtedy czeka.
+- Zanim użyjesz medalionu, zaznacz go i sprawdź, czy wskazane pole świeci na zielono.
+  Jeśli nie świeci, nie stawiaj i wyślij mi ostatni obrazek z folderu "temple_zapis".
+- W folderze "temple_zapis" zostaje 60 ostatnich plansz (obrazek i odczyt). Przydają się do
+  poprawiania podpowiedzi, wysyłasz je tylko sam.
+- Wyłączanie: menu ikony -> "Podpowiedzi w Temple".
+
+
 RUNY DO OMIJANIA (ostrzeżenie na czerwono)
 ------------------------------------------
 - Runy po lewej stronie nagrody to wzmocnienia potworów. SHIFT+F7 (albo menu ikony ->
@@ -87,7 +104,7 @@ RUNY DO OMIJANIA (ostrzeżenie na czerwono)
 - Klik na runę = ostrzegaj, drugi klik = nie ostrzegaj. Zapisuje się od razu.
   Po najechaniu na runę widać na dole, co daje potworom. Esc albo SHIFT+F7 zamyka.
 - Gdy zaznaczona runa jest przy nagrodzie: czerwona ramka z czaszką na runie,
-  przerywana ramka wokół nagrody i napis z nazwą runy. Ceny pojawiają się pierwsze,
+  ramka wokół nagrody i napis z nazwą runy. Ceny pojawiają się pierwsze,
   ostrzeżenia ułamek sekundy później.
 - Na start zaznaczona jest tylko Bloodletting (brak leechu).
 - Folder "grozne_runy" ze starszych wersji nie jest już używany, można go usunąć.
@@ -96,7 +113,7 @@ CENY W SKRZYNI
 --------------
 - Otwórz skrzynię: na każdym polu, w lewym dolnym rogu, widać wartość CAŁEGO stosu
   (ilość x cena z poe.ninja, 100%, bez procentu "Cena sprzedażowa").
-  Biały = Exalted, żółty = Divine, złote tło = stos wart 5 Div lub więcej.
+  Ikona mówi, czy to Exalted, czy Divine. Złota metka = stos wart 5 Div lub więcej.
   Pod skrzynią jest suma całej zakładki.
 - Działa w zakładkach specjalnych: Currency, Delirium, Esencje, Fragmenty, Runy
   i Augmenty (wszystkie 5 stron), Expedition, Katalizatory (Breach), Abyss, Ritual.
@@ -118,7 +135,16 @@ LICZNIK CHARMÓW
 - Gdy któregoś charma nie da się odczytać, program zapisze obrazek w folderze
   "charmy_debug". Wyślij mi go.
 
+INNE USTAWIENIA (menu ikony)
+----------------------------
+- "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
+- "Powiadamiaj o nowej wersji": raz dziennie sprawdza stronę programu. Sam nic nie pobiera.
+- "Pobierz nową wersję": otwiera stronę programu.
+- Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny
+  dociągają się w tle.
+
 NIC NIE WIDAĆ NA EKRANIE
 ------------------------
+- Coś zasłania grę? Nakładka się wtedy chowa. Możesz to wyłączyć w menu ikony.
 - Gra musi być w trybie "Windowed Fullscreen".
 - Dalej nic? Wyślij mi pliki diagnostyka.txt i program.log z folderu programu (powstaje po starcie).
