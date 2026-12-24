@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.7.5"
+VERSION = "1.7.6"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -58,6 +58,8 @@ PRICE_REFRESH_MIN = 20     # co ile minut odświeżać ceny z poe.ninja (w tle)
 SCAN_REGION = (0.03, 0.03, 0.80, 0.90)
 # Od jakiej wartości (w Divine) pokazywać cenę w Divine zamiast w Exaltach.
 DIV_THRESHOLD = 1.0
+# Co ile minut pytać GitHub o nową wersję programu.
+NEWS_MIN = 30
 # Trend pokazuje się, gdy cena zmieniła się w ciągu doby o co najmniej tyle procent.
 TREND_MIN_PCT = 3
 # Poniższe wartości to tylko domyślne; zmieniasz je w menu ikony przy zegarku
@@ -1355,6 +1357,8 @@ class Overlay:
         self.pending, self.logged = None, False
         self.charms = CharmCounter()
         self.menu = None          # rune menu window
+        self.news = None          # number of a newer version, when there is one
+        self.icon = None          # icon next to the clock
         self.root.update_idletasks()
         self._make_click_through()
         self._pin()
@@ -1481,9 +1485,43 @@ class Overlay:
             self.draw_charms(payload)
         elif kind == "charmstats":
             self.show_charms()
+        elif kind == "hello":
+            self.say_hello(payload)
         elif kind == "news":
-            self._popup("Jest nowa wersja", [[(f"Masz {VERSION}, na stronie czeka {payload}", wyglad.CREAM, "l")]],
+            self._found(payload)
+            self._popup("Dostępna nowa wersja", [[(f"Masz {VERSION}, na stronie czeka {payload}", wyglad.CREAM, "l")]],
                         "Prawy klik na ikonę przy zegarku, potem Pobierz nową wersję.")
+
+    def _found(self, tag):
+        """A newer version waits: the bar at the top and the menu say so until you change it."""
+        self.news = tag
+        self.draw_hud()
+        try:
+            self.icon.update_menu()
+        except Exception:
+            pass
+
+    def say_hello(self, tag):
+        """After the start: the price of Divine and the version. tag: newest version, or None when not known."""
+        w, ex = wyglad, self.prices.ex_rate
+        if not self.last_rows:
+            self.hide()                            # "Pobieram ceny..."
+        late = bool(tag) and newer(tag, VERSION)
+        parts = [("bag",)]
+        if ex:
+            parts += [("text", "1", w.CREAM), ("icon", "divine"), ("text", f"= {ex:.0f}", w.CREAM), ("icon", "exalt"), ("sep",)]
+        parts += [("thin" if late else "text", f"Wersja {VERSION}", w.MUTED if late else w.CREAM)]
+        if late:
+            parts += [("sep",), ("text", f"Dostępna nowa wersja {tag}", w.GREEN)]
+        elif tag:
+            parts += [("thin", "najnowsza", w.MUTED)]
+        g, k = game_rect(), max(.72, self._scale())
+        x, y = (g[0] - VX + 30, g[1] - VY + 40) if g else (30 - VX, 40 - VY)
+        self._clear("hello")
+        self._label(x, y, parts, "hello", w.GREEN if late else w.GOLD_LINE, k=k, h=42)
+        self.root.after(15000, lambda: self._clear("hello"))
+        if late:
+            self._found(tag)
 
     def draw_temple(self, pictures, done):
         """pictures: [(image, x, y)] on the desktop; done: event for the thread that waits for a clean screen."""
@@ -1534,7 +1572,8 @@ class Overlay:
         im = w.label([("bag",), ("title", "Sesja", w.GOLD), ("thin", windows_pl(h.session_count), w.MUTED),
                       ("big", fmt(h.session_div), w.CREAM), ("icon", "divine"), ("sep",),
                       ("title", "Dziś", w.GOLD), ("thin", windows_pl(tc), w.MUTED),
-                      ("big", fmt(td), w.CREAM), ("icon", "divine")], k=k, h=42)
+                      ("big", fmt(td), w.CREAM), ("icon", "divine")]
+                     + ([("sep",), ("text", f"Nowa wersja {self.news}", w.GREEN)] if self.news else []), k=k, h=42)
         cx, top = self._game_center()
         g, x = game_rect(), cx - im.width / 2
         if g and SET["hud_place"] == "left":
@@ -1602,6 +1641,7 @@ class Overlay:
         s = (rect[3] - rect[1]) / 1440
         ox, oy = rect[0] - VX, rect[1] - VY
         total, unknown = 0.0, 0
+        low = 0 if items[0][2] in skrzynia.LAYOUTS[tab] else skrzynia.FOLDER     # a tab in a folder
         for name, count, (_, x, y, _, h) in items:
             one = self.prices.full(name)
             if one is None:
@@ -1617,7 +1657,7 @@ class Overlay:
         parts = [("bag",), ("title", skrzynia.TITLES[tab], w.GOLD), ("big", f"{total / rate:.1f}", w.CREAM), ("icon", "divine")]
         if unknown:
             parts += [("sep",), ("thin", f"bez ceny: {unknown}", w.MUTED)]
-        self._label(ox + 24 * s, oy + 1042 * s, parts, "stash", k=s, h=42)
+        self._label(ox + 24 * s, oy + (1042 + low) * s, parts, "stash", k=s, h=42)
 
     def draw_charms(self, info):
         """info: (game rect, [slots visible now]) or None to hide. One "xN" per charm, top-left corner."""
@@ -1785,17 +1825,29 @@ class Overlay:
                     time.sleep(2)
 
     def watch_news(self):
-        """Is there a newer version on the page? Asked after the start and then once a day."""
-        time.sleep(8)
+        """Is there a newer version on GitHub? Asked at the start and then every NEWS_MIN minutes; told once."""
+        told, first = None, True
         while True:
+            tag = None
             try:
                 if SET["news"]:
                     tag = self.prices._get(RELEASES)["tag_name"].lstrip("v")
-                    if newer(tag, VERSION):
-                        self.q.put(("news", tag))
             except Exception as e:
                 print("Nie sprawdziłem nowej wersji:", e)
-            time.sleep(24 * 3600)
+            if first:
+                for _ in range(60):                # the prices come a moment after the start
+                    if self.prices.ex_rate:
+                        break
+                    time.sleep(.5)
+                self.q.put(("hello", tag))
+            elif tag and newer(tag, told or VERSION):
+                while self.covered:                # you would not see it now
+                    time.sleep(3)
+                self.q.put(("news", tag))
+            if tag and newer(tag, told or VERSION):
+                told = tag
+            first = False
+            time.sleep(NEWS_MIN * 60)
 
     def _draw(self, rows, message=None):
         w, k = wyglad, max(.72, self._scale())
@@ -2058,11 +2110,12 @@ def start_tray(ov):
         )),
         Item(f"Trade dla najlepszej nagrody ({TRADE_HOTKEY.upper()})", lambda i, it: ov.trade()),
         Menu.SEPARATOR,
-        Item("Pobierz nową wersję (strona programu)", lambda i, it: webbrowser.open(PAGE)),
+        Item(lambda i: f"Pobierz nową wersję {ov.news}" if ov.news else f"Strona programu (masz {VERSION})", lambda i, it: webbrowser.open(PAGE)),
         Item("Powiadamiaj o nowej wersji", toggle("news"), checked=lambda i: SET["news"]),
         Item("Zakończ", quit_app),
     )
     icon = pystray.Icon("poe2overlay", img, f"Herbaciana Przygoda {VERSION}", menu)
+    ov.icon = icon
     threading.Thread(target=icon.run, daemon=True).start()
     return icon
 
@@ -2116,13 +2169,7 @@ def main():
     ov = Overlay(prices, History())
     if age is None:
         ov.q.put(("msg", "Pobieram ceny z poe.ninja..."))
-    first = []
-
-    def ready():
-        if age is None and not first:
-            first.append(1)
-            ov.q.put(("msg", f"Gotowe. 1 Divine = {prices.ex_rate:.0f} Exalted"))
-    prices.start_background(ready)
+    prices.start_background()
     listen_keys([(HOTKEY, ov.trigger), (TRADE_HOTKEY, ov.trade),
                  (RUNES_HOTKEY, lambda: ov.q.put(("runemenu", time.time()))),
                  (STATS_HOTKEY, lambda: ov.q.put(("ranking", None)))])

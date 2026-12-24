@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.7.5, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.7.6, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -101,6 +101,10 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   czegoś przybliża do celu, albo napisze, żeby jej nie używać.
 - Medaliony: gdy któryś domyka drogę, dostanie numer. Estazunti program każe użyć dopiero
   w runie, w którym dochodzisz do Architekta. W innym razie napisze, żeby je zostawić.
+- Przy 6/6 medalionach gra nie pozwala podnieść następnego. Program wskaże wtedy najsłabszy
+  (szary numer, "zwolni miejsce na nowy"): najpierw taki, który przedłuży drogę, a jak się nie
+  da, to z boku. Mocniejsze zostawia na moment, gdy domkną drogę do Architekta albo klucza.
+- W samej świątyni możesz usunąć słaby medalion i podnieść lepszy z ziemi.
 - Dymek z opisem karty może zasłonić planszę, podpowiedź zostaje na ekranie.
 - Zanim użyjesz medalionu, zaznacz go i sprawdź, czy wskazane pole świeci na zielono.
   Jeśli nie świeci, nie stawiaj i wyślij mi ostatni obrazek z folderu "temple_zapis".
@@ -128,6 +132,7 @@ CENY W SKRZYNI
   Pod skrzynią jest suma całej zakładki.
 - Działa w zakładkach specjalnych: Currency, Delirium, Esencje, Fragmenty, Runy
   i Augmenty (wszystkie 5 stron), Expedition, Katalizatory (Breach), Abyss, Ritual.
+- Zakładka może leżeć w folderze (drugi rząd zakładek u góry).
 - Każde pole ma na stałe przypisany przedmiot, więc puste dziś pola też zadziałają.
 - Szare "?" = poe.ninja nie ma ceny tego przedmiotu.
 - 14 dolnych pól w Currency to miejsca na cokolwiek. Program poznaje tam przedmiot
@@ -149,7 +154,9 @@ LICZNIK CHARMÓW
 INNE USTAWIENIA (menu ikony)
 ----------------------------
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
-- "Powiadamiaj o nowej wersji": raz dziennie sprawdza stronę programu. Sam nic nie pobiera.
+- Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
+  zobaczysz tam "Dostępna nowa wersja", a na pasku sesji zostanie zielony napis.
+- "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
 - "Pobierz nową wersję": otwiera stronę programu.
 - Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny
   dociągają się w tle.

@@ -13,7 +13,8 @@ import urllib.request
 
 import numpy as np
 
-W, H = 885, 1015           # the stash panel at game height 1440 (it always sits at the left edge)
+FOLDER = 48                # a tab inside a folder has a second row of tabs above it: everything lies this much lower
+W, H = 885, 1015 + FOLDER  # the stash panel at game height 1440 (it always sits at the left edge)
 TITLES = {"currency": "Currency", "delirium": "Delirium", "essence": "Esencje", "fragments": "Fragmenty", "runes": "Runy 1", "cores": "Runy 2", "expedition": "Expedition", "breach": "Katalizatory", "abyss": "Abyss", "souls": "Soul Cores", "idols": "Idole", "idols6": "Idole", "eyes": "Augmenty", "ritual": "Ritual"}
 # the second row of idols has six places, or seven once the game shows one more: the same tab in two layouts
 TWINS = {"idols": "idols6", "idols6": "idols"}
@@ -531,7 +532,7 @@ def roman(cell):
 class Stash:
     def __init__(self, folder, agent):
         self.counts, self.tabs, self.icons = Counts(), Tabs(), Icons(folder, agent)
-        self.last = None
+        self.last, self.low = None, 0   # the tab, and how much lower it lies (0 or FOLDER)
         self.cache = {}                 # corner picture of a slot -> count
         self.free = {}                  # free slot -> (picture, item)
         self.checked = {}               # tab -> was it confirmed by icons
@@ -542,14 +543,20 @@ class Stash:
         own price must be taken off it before it can be recognised."""
         import cv2
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-        tab, seen = self.tabs.find(gray, self.last)
-        if tab != self.last:
-            self.last = tab
+        for low in (self.low, FOLDER - self.low):
+            tab, seen = self.tabs.find(gray[low:], self.last if low == self.low else None)
+            if tab:
+                break
+        else:
+            low = self.low
+        if tab != self.last or low != self.low:
+            self.last, self.low = tab, low
             self.cache.clear()
             self.free.clear()
             return tab, [], tab is not None     # next time: read it without the prices of the old tab
         if not tab:
             return None, [], False
+        img = img[low:]
         items, wait = [], False
         for i, (slot, ok) in enumerate(zip(LAYOUTS[tab], seen)):
             if not ok:
@@ -581,7 +588,7 @@ class Stash:
             items.append((n, to_number(text), slot))
         if not self._right_tab(tab, img, items):
             return None, [], False
-        return tab, items, wait
+        return tab, [(n, c, [s[0], s[1], s[2] + low, *s[3:]]) for n, c, s in items], wait
 
     def _right_tab(self, tab, img, items):
         """Another page could have its slots in the same places: compare a few icons."""
