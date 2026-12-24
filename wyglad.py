@@ -436,10 +436,10 @@ def panel(title, rows, k=1.0, note=None, best=None):
         return ic if c[0] == "icon" else num if c[0] == "num" else width(c[0], "b", px)
     n = max((len(r) for r in rows), default=0)
     ws = [max(wide(r[i]) for r in rows if len(r) > i) for i in range(n)]
-    inner = max(sum(ws) + gap * max(0, n - 1), width(title, "h", tpx) + bag + gap, width(note, "r", npx) if note else 0)
+    inner = max(sum(ws) + gap * max(0, n - 1), width(title, "h", tpx) + bag + gap, max(width(t, "r", npx) for t in note.split("\n")) if note else 0)
     W = round(inner + 2 * pad)
     head = round(76 * k)
-    H = round(head + 12 * k + lh * len(rows) + (npx * 2 if note else 0) + 16 * k)
+    H = round(head + 12 * k + lh * len(rows) + (npx * (.7 + 1.35 * len(note.split("\n"))) if note else 0) + 16 * k)
     im = plate(W, H, GOLD_LINE, round(14 * k), 1.6)
     im.alpha_composite(icon("torebka", bag), (pad - round(4 * k), round(head / 2 - bag / 2)))
     write(im, pad + bag + round(8 * k), head / 2, title, "h", tpx, GOLD)
@@ -460,8 +460,8 @@ def panel(title, rows, k=1.0, note=None, best=None):
                 write(im, x + (ws[i] - width(c[0], "b", px) if c[2] == "r" else 0), y, c[0], "b", px, c[1])
             x += ws[i] + gap
         y += lh
-    if note:
-        write(im, pad, y + npx * .35, note, "r", npx, MUTED)
+    for j, t in enumerate(note.split("\n") if note else ()):
+        write(im, pad, y + npx * (.35 + 1.35 * j), t, "r", npx, MUTED)
     return hard(im)
 
 
@@ -612,7 +612,7 @@ def tile(k, text, main=True):
     Smaller than the cell, so that the green light of the game stays visible around it."""
     px, k = round(27 * k), k * .8
     w, h = round(132 * k), round(113 * k)
-    line, fill = ((255, 207, 131), (92, 62, 24)) if main else ((132, 148, 170), (32, 40, 54))
+    line, fill = ((255, 207, 131), (92, 62, 24)) if main is True else ((132, 148, 170), (32, 40, 54)) if not main else (main, (74, 18, 16))
     im = Image.new("RGBA", (w * SS, h * SS))
     d = ImageDraw.Draw(im)
     for o, c in ((0, EDGE), (2, line), (6, mix(fill, line, .35)), (8, fill)):
@@ -637,7 +637,7 @@ def frame(k, w, h, color):
 def number(k, text, main=True):
     n = round(50 * k)
     im = Image.new("RGBA", (n, n))
-    badge(im, n / 2, n / 2, text, round(26 * k), (255, 207, 131) if main else (132, 148, 170))
+    badge(im, n / 2, n / 2, text, round(26 * k), (255, 207, 131) if main is True else main or (132, 148, 170))
     return hard(im)
 
 

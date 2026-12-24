@@ -17,13 +17,14 @@ CELL = 69.3, 59.3                          # half of a cell: right, up
 START = -347, 990                          # entrance: from the middle of the screen, from the top
 CARD_X, CARD_MID, CARD_STEP = 378, 698, 144
 BOSS = 8 * 9 + 4                           # the cell in front of Atziri
-WINDOW = (560 - 1280, 650, 120, 100)       # a piece of the stone frame: is the window open?
+WINDOW = (560 - 1280, 650, 120, 100)       # a piece of the stone frame on the left: is the window open?
+WINDOW2 = (1880 - 1280, 650, 120, 100)     # and on the right: a description can hide one of them, not both
 
 NAMES = {"P": "Path", "G": "Guardhouse", "TB": "Transcendent Barracks", "LB": "Legion Barracks",
          "C": "Commander's Chamber", "A": "Depot", "B": "Bronzeworks", "D": "Dynamo", "S": "Spymaster's Study",
          "Y": "Prosthetic Research", "F": "Surgeon's Ward", "W": "Workshop", "L": "Chamber of Souls",
          "T": "Thaumaturge's Laboratory", "CR": "Crimson Hall", "Z": "Altar of Sacrifice", "V": "Sealed Vault",
-         "X": "Architekt", "K": "klucz", "O": "medalion", "?": "nieznany pokój"}
+         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "O": "medalion", "?": "nieznany pokój"}
 ROOMS = ("G", "TB", "LB", "C", "A", "B", "D", "S", "Y", "F", "W", "L", "T", "CR", "Z", "V")
 
 
@@ -58,12 +59,12 @@ class Reader:
     def __init__(self):
         from PIL import Image
         import cv2
-        self.icons, self.window = [], None
+        self.icons, self.window = [], {}
         for f in sorted(os.listdir(ART)):
             a = np.asarray(Image.open(os.path.join(ART, f)).convert("RGB"))
             name = os.path.splitext(f)[0]
-            if name == "okno":
-                self.window = _gray(a)
+            if name.startswith("okno"):
+                self.window[name] = _gray(a)
                 continue
             m = a.shape[0] // 2
             t = _gray(a)[m - self.ICON:m + self.ICON, m - self.ICON:m + self.ICON]
@@ -72,10 +73,10 @@ class Reader:
             self.icons.append(("O" if name[0] == "O" and name[1:].isdigit() else name, t, mask))
         self.cv2 = cv2
 
-    def is_open(self, rgb):
+    def is_open(self, rgb, which="okno"):
         """rgb: the WINDOW piece, 120 x 100."""
         g = _gray(rgb)
-        m = self.cv2.matchTemplate(self.window, g[4:-4, 4:-4], self.cv2.TM_CCOEFF_NORMED)
+        m = self.cv2.matchTemplate(self.window[which], g[4:-4, 4:-4], self.cv2.TM_CCOEFF_NORMED)
         return float(m.max())
 
     def _name(self, g, x, y):
@@ -94,11 +95,11 @@ class Reader:
         return best if best[1] >= self.ICON_MIN else ("?", best[1])
 
     @staticmethod
-    def _floor(a, x, y):
-        """Is there the brown floor at this point?"""
+    def _floor(a, x, y, lit=False):
+        """Is there the brown floor at this point? lit: the cell has the green light of the game."""
         x, y = int(round(x)), int(round(y))
         p = a[y - 2:y + 3, x - 2:x + 3].reshape(-1, 3).mean(0) if y > 2 and x > 2 else (0, 0, 0)
-        return len(p) == 3 and 14 < sum(p) / 3 < 40 and p[0] - p[2] >= 4.5 and p[0] >= p[1]
+        return len(p) == 3 and (18.5 if lit else 14) < sum(p) / 3 < 40 and p[0] - p[2] >= 4.5 and p[0] >= p[1] - 2.5 * lit
 
     @staticmethod
     def _gold(a, x, y):
@@ -154,14 +155,34 @@ class Reader:
         p = p.astype(np.int16)
         return ((p[..., 0] > 200) & (p[..., 1] > 150) & (p[..., 2] < 150)).sum() > 200
 
-    def _sides(self, a, x, y, t=(.30, .36)):
+    def _sides(self, a, x, y, t=(.30, .36), lit=False):
         """Open sides of a path whose centre is at (x, y)."""
         m = 0
         for k, (du, dv) in enumerate(STEP):
             dx, dy = CELL[0] * (du + dv), -CELL[1] * (du - dv)
-            if all(self._floor(a, x + dx * q, y + dy * q) for q in t):
+            if all(self._lane(a, x, y, du, dv, q, lit) for q in t):
                 m |= 1 << k
         return m
+
+    def _lane(self, a, x, y, du, dv, q, lit=False):
+        """Floor at q of the way to the next cell, in the middle or next to it: a red line of power from a
+        Dynamo runs exactly through the middle."""
+        x, y = x + CELL[0] * (du + dv) * q, y - CELL[1] * (du - dv) * q
+        if self._floor(a, x, y, lit):
+            return True
+        r = a[int(y) - 3:int(y) + 4, int(x) - 3:int(x) + 4].reshape(-1, 3).astype(np.int16)
+        if not len(r) or (r[:, 0] - r[:, 1]).max() < 18:
+            return False                   # no red line here
+        ex, ey = CELL[0] * (du + dv) * .09, CELL[1] * (du - dv) * .09
+        return self._floor(a, x + ex, y + ey, lit) or self._floor(a, x - ex, y - ey, lit)
+
+    def _power(self, a, x, y):
+        """A path with the red lines of power: brown floor between the lines, no icon."""
+        x, y = int(round(x)), int(round(y))
+        r = a[y - 12:y + 12, x - 12:x + 12].astype(np.int16)
+        red = (r[..., 0] - r[..., 1] > 14) & (r[..., 0] < 150)
+        rest = r[~red].sum(1) / 3
+        return 20 < red.sum() < 340 and len(rest) > 100 and rest.std() < 11 and 12 < rest.mean() < 40
 
     def _plain(self, g, x, y):
         x, y = int(round(x)), int(round(y))
@@ -204,7 +225,7 @@ class Reader:
             for x in (a.shape[1] - 225, a.shape[1] - 81):
                 y = 732 + 144 * j
                 name, score = self._name(g, x, y)
-                if name in ROOMS and score > .66:
+                if name in ROOMS + ("M1",) and score > .66:
                     out.append((name, x, y))
         return out
 
@@ -214,16 +235,31 @@ class Reader:
         mid = a.shape[1] / 2
         b = Board()
         b.scores, b.width = {}, a.shape[1]
+        b.cards = self.cards(a, g)
+        b.pick = next((n for n, (_, _, y) in enumerate(b.cards) if self.chosen(a, y)), None)
+        # The Sacrifice Room card and some medallions light up rooms that already lie on the board. One lit room
+        # alone is only the preview of a card under the mouse.
+        glow = [i for i in range(N) if self._ghost(a, spot(*uv(i))[0] + mid, spot(*uv(i))[1])]
+        real = [i for i in glow if sum(self._floor(a, spot(*uv(i))[0] + mid + CELL[0] * (du + dv) * .3,
+                                                   spot(*uv(i))[1] - CELL[1] * (du - dv) * .3, True) for du, dv in STEP) > 1]
+        lit = set(real) if len(real) > 1 or b.pick is not None and b.cards[b.pick][0] == "SR" else set()
         for i in range(N):
             x, y = spot(*uv(i))
             x += mid
+            if i in lit:
+                m = self._sides(a, x, y, (.27, .30, .34), True)
+                if self._plain(g, x, y) or self._power(a, x, y):
+                    b.r[i], b.m[i] = "P", m
+                else:
+                    b.r[i], b.scores[i] = self._name(g, x, y)
+                continue
             # occupied = brown floor or the gold frame on at least three sides (the icon may cover some)
             n = 0
             for du, dv in STEP:
                 dx, dy = CELL[0] * (du + dv), -CELL[1] * (du - dv)
-                n += any(self._floor(a, x + dx * q, y + dy * q) for q in (.27, .3, .33)) or any(
+                n += any(self._lane(a, x, y, du, dv, q) for q in (.27, .3, .33)) or any(
                     self._gold(a, x + dx * q, y + dy * q) for q in (.36, .39, .42))
-            plain = self._plain(g, x, y)
+            plain = self._plain(g, x, y) or self._power(a, x, y)
             if n < 3 and not (plain and self._floor(a, x, y) and self._floor(a, x, y - 8)):
                 continue
             if self._ghost(a, x, y):
@@ -232,7 +268,9 @@ class Reader:
             if plain and m:
                 b.r[i], b.m[i] = "P", m
             else:
-                b.r[i], b.scores[i] = self._name(g, x, y)
+                name, score = self._name(g, x, y)
+                if name != "?" or score > .4:                # less: a description lies there, not a room
+                    b.r[i], b.scores[i] = name, score
         # what is really joined: brown floor on the border between two cells
         for i in range(N):
             if b.r[i]:
@@ -240,17 +278,16 @@ class Reader:
                     j = NB[i][k]
                     if j >= 0 and b.r[j]:
                         (x, y), (x2, y2) = spot(*uv(i)), spot(*uv(j))
-                        if self._floor(a, mid + (x + x2) / 2, (y + y2) / 2):
+                        if self._lane(a, x + mid, y, *STEP[k], .5, i in lit or j in lit) or (
+                                (i in lit or j in lit) and faces(b, i, k) and (b.r[i] == "P" or b.r[j] == "P")):
                             b.seen.add((i, j))
                             b.seen.add((j, i))
         b.fixed = [bool(r) for r in b.r]
         for i in range(N):
             if b.r[i] == "BOSS":
                 b.r[i] = "?"
-        b.cards = self.cards(a, g)
         b.medals = self.medals(a, g)
         if any(c in ("K", "O") for c, _, _ in b.cards):      # the console of the Architect
-            b.pick = next((n for n, (_, _, y) in enumerate(b.cards) if self.chosen(a, y)), None)
             b.greens = [i for i in self.greens(a) if not b.r[i]] if b.pick is not None else []
         return b
 
@@ -262,7 +299,7 @@ class Board:
         self.fixed = [False] * N           # was there from the start (then "seen" decides what is joined)
         self.seen = set()
         self.cards, self.medals = [], []
-        self.pick, self.greens = None, []  # which card is chosen and the cells the game lights up for it
+        self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
 
     def copy(self):
         b = Board.__new__(Board)
@@ -374,6 +411,8 @@ def fits(b, R, t, card, sides=0):
     kinds = {b.r[j] for j in at}
     if not kinds & NEEDS[card]:
         return False
+    if card == "D" and not any((j := NB[t][k]) >= 0 and b.r[j] == "P" and b.m[j] >> (k ^ 1) & 1 for k in range(4)):
+        return False                       # a generator only at an open side of a path (green cells in the game)
 
     def first(kind):
         return next((j for j in at if b.r[j] == kind), None)
@@ -568,6 +607,7 @@ class Plan:
     def __init__(self, title, steps, more, side, board, left, goal, done, note):
         self.title, self.steps, self.more, self.side, self.board, self.left = title, steps, more, side, board, left
         self.goal, self.done, self.note = goal, done, note
+        self.cut = self.keep = None        # Sacrifice Room: (card, cell to destroy), or the card to leave alone
         self.reward = None                 # number of the key card in the console of the Architect
 
 
@@ -584,7 +624,7 @@ def shape(m):
     return "" if n < 2 else " (krzyż)" if n == 4 else " (T)" if n == 3 else " (prosta)" if m in (3, 12) else " (zakręt)"
 
 
-def plan(b):
+def _plan(b):
     """The advice for this board and these cards, or None when there is nothing to say."""
     cards = [(c, m) for c, m, _ in b.cards]
     key = b.r.index("K") if "K" in b.r else None
@@ -627,7 +667,7 @@ def plan(b):
         goal, title = None, "Atziri w tym wejściu" if not cost else "Budujemy drogę do Atziri"
         note = f"Do Atziri zabraknie {cells_pl(cost)}." if cost else None
     if cost and goal:                      # a longer row of rooms, or medallions, may close the gap right now
-        extra = cards + [(m, 0) for m, _, _ in b.medals]
+        extra = cards + [(m, 0) for m, _, _ in b.medals]      # the ones without a room fit nowhere
         q = shortcut(b, extra, len(cards), goal[1], goal[0] == "K")
         if q:
             (steps, end), cost, want = q, 0, (goal[1], goal[0] == "K")
@@ -650,6 +690,47 @@ def plan(b):
     p = Plan(title, steps, more, side, end, [i for i in range(len(cards)) if i not in used], goal, cost == 0, note)
     p.main = main
     return p
+
+
+def _ways(b, goal, boss):
+    """(cells still missing for a road of paths, how many places it can start from): the smaller the better."""
+    n = Need(b, goal, boss, True)
+    if not n.all:
+        return 0, 0
+    to = [j for j in NB[goal] if j >= 0 and not b.r[j]] if goal is not None else [BOSS] if not b.r[BOSS] else []
+    d = _spread(b, to)
+    low = min((d[i] for i in n.front), default=FAR)
+    return n.all, -sum(d[i] == low for i in n.front)
+
+
+def plan(b):
+    """The advice, with the Sacrifice Room card (it destroys a room at the end of a chain) when there is one."""
+    p = _plan(b)
+    card = next((n for n, (c, _, _) in enumerate(b.cards) if c == "SR"), None)
+    if p is None or card is None or p.reward is not None:
+        return p
+    p.left = [c for c in p.left if c != card]
+    p.keep = card
+    if p.done:
+        return p
+    goal = None if "K" in b.r else b.r.index("X") if "X" in b.r else None
+    R, best = reach(b), (_ways(p.board, goal, goal is None), None)
+    for t in sorted(R):
+        if t == 4 or b.r[t] in ("K", "X", "O", "Z", "?"):       # the Altar of Sacrifice gives these cards: keep it
+            continue
+        q = b.copy()
+        q.r[t], q.m[t], q.fixed = "", 0, [f and i != t for i, f in enumerate(b.fixed)]
+        if len(reach(q)) != len(R) - 1:
+            continue                       # only ends
+        z = _plan(q)
+        if z is None:
+            continue
+        v = (0, -9) if z.done else _ways(z.board, goal, goal is None)
+        if v[0] < best[0][0] or best[1] and v < best[0]:
+            z.left = [c for c in z.left if c != card]
+            z.cut = card, t
+            best = v, z
+    return best[1] or p
 
 
 def opened(b, closed):
@@ -847,7 +928,7 @@ def draw(b, p, width, k, off=0):
     if end is None and p.goal and R:       # nothing to add: show how far the road reaches
         u, v = uv(p.goal[1])
         end = min(R, key=lambda i: abs(uv(i)[0] - u) + abs(uv(i)[1] - v))
-    if end is not None:
+    if end is not None and (p.steps or p.done or not p.more):
         trail(p.main, end)
     if p.done and p.goal and p.goal[0] == "K":
         trail(p.main, BOSS)
@@ -855,7 +936,15 @@ def draw(b, p, width, k, off=0):
         name, color = ("Klucz", w.GOLD) if p.goal[0] == "K" else ("Architekt", w.GOLD)
         x, y = at(p.goal[1])
         place(w.frame(k, 140, 120, color), x, y)
-    n, rows = 0, []
+    n, rows, red = 0, [], (240, 86, 66)
+    if p.cut:
+        n = 1
+        place(w.tile(k, "1", red), *at(p.cut[1]))
+        y = b.cards[p.cut[0]][2]
+        place(w.frame(k, 166, 142, red), CARD_X * k, y * k)
+        place(w.number(k, "1", red), (CARD_X + 108) * k, y * k)
+        rows.append([("num", "1", red), ("Sacrifice Room", w.CREAM, "l"),
+                     (f"zniszcz {NAMES[b.r[p.cut[1]]]}", (255, 150, 130), "l")])
     if p.reward is not None:
         gold = (255, 207, 131)
         place(w.number(k, "1", True), (CARD_X + 124) * k, b.cards[p.reward][2] * k)
@@ -868,7 +957,9 @@ def draw(b, p, width, k, off=0):
         color = (255, 207, 131) if main else (132, 148, 170)
         for c, i in group:
             n += 1
-            place(w.tile(k, str(n), main), *at(i))
+            again = p.cut and i == p.cut[1]
+            if not again:
+                place(w.tile(k, str(n), main), *at(i))
             medal = c >= len(b.cards)
             if medal:
                 kind, x, y = b.medals[c - len(b.cards)]
@@ -887,6 +978,8 @@ def draw(b, p, width, k, off=0):
                     what = "dojście do klucza" if p.goal[0] == "K" else "dojście do Architekta"
             if medal:
                 what = "medalion, " + what
+            if again:
+                what = "w to samo miejsce"
             if group is p.side and len(p.side) > 1:
                 continue
             rows.append([("num", str(n), color), (NAMES[kind] + shape(b.cards[c][1] if kind == "P" else 0), w.CREAM if main else w.MUTED, "l"),
@@ -894,13 +987,24 @@ def draw(b, p, width, k, off=0):
     if len(p.side) > 1:
         first = n - len(p.side) + 1
         rows.append([("num", "+", (132, 148, 170)), (f"Karty {first}–{n}", w.MUTED, "l"), ("z boku, na osłonę", w.MUTED, "l")])
+    if p.keep is not None:
+        rows.append([("num", "–", (132, 148, 170)), ("Sacrifice Room", w.MUTED, "l"), ("nie używaj, nie skróci drogi", w.MUTED, "l")])
+    note = p.note
+    if b.medals and p.reward is None and not any(c >= len(b.cards) for c, _ in p.steps):
+        star = next((m for m in b.medals if m[0] == "M1"), None)
+        if star and p.done and p.goal and p.goal[0] == "X":
+            place(w.frame(k, 132, 113, (255, 207, 131)), width - (b.width - star[1]) * k, star[2] * k)
+            tip = "Teraz użyj medalionu Estazunti: dodatkowa karta od Architekta."
+        else:
+            tip = "Medaliony zostaw na później." if not p.done else None
+        note = "\n".join(t for t in (note, tip) if t)
     if p.goal:                             # the name goes to the side with no card on it
         x, y = at(p.goal[1])
         busy = {i for _, i in p.steps + p.more + p.side} | {i for i in range(N) if b.r[i]}
         im = w.label([("text", name, w.GOLD)], w.GOLD, k, h=36)
         low = any(NB[p.goal[1]][s] in busy for s in (1, 3))
         place(im, x, y + (-80 if low and not any(NB[p.goal[1]][s] in busy for s in (0, 2)) else 80) * k)
-    im = w.panel(p.title, rows, k, p.note)
+    im = w.panel(p.title, rows, k, note)
     x = min(mid + 1262 * k - im.width, width - im.width - 18 * k)
     y = 330 * k
     if b.medals and x + im.width > width - 300 * k:          # the medallions stand below
@@ -919,7 +1023,7 @@ class Watcher:
         self.forget()
 
     def forget(self):
-        self.sig = self.wait = self.board = self.last = None
+        self.sig = self.wait = self.board = self.last = self.skip = None
         self.tries = 0
         self.away = False                  # the advice is hidden for now
 
@@ -935,26 +1039,29 @@ class Watcher:
                 out["m", j, x] = cut(-x - 20, 712 + 144 * j, 40, 40), -x, 732 + 144 * j
         return out
 
+    def _alike(self, p, q):
+        """The same picture? An icon under the mouse moves and shines a little."""
+        import cv2
+        p, q = p.astype(np.float32), q.astype(np.float32)
+        if p[4:-4, 4:-4].std() < 9 or q[4:-4, 4:-4].std() < 9:         # empty, or a path
+            return p.std() < 14 and q.std() < 14 and abs(p.mean() - q.mean()) < 7
+        return float(cv2.matchTemplate(q, p[4:-4, 4:-4], cv2.TM_CCOEFF_NORMED).max()) > .6
+
     def _same(self, a, b, width):
+        """(are the cards the same, are the medallions the same). Laying a card moves all the others, so most of
+        them must look different; a single different one is only the card under the mouse."""
+        cards, medals = [], []
         for key, (p, x, y) in a.items():
-            q = b[key][0]
             x = x if x > 0 else width + x
             if any(l - 22 < x < l + w + 22 and t - 22 < y < t + h + 22 for l, t, w, h in self.drawn):
                 continue
-            p, q = p.astype(np.float32), q.astype(np.float32)
-            if max(p.std(), q.std()) < 9:                    # both empty, or a path
-                if abs(p.mean() - q.mean()) > 9:
-                    return False
-            else:
-                u, v = p.ravel() - p.mean(), q.ravel() - q.mean()
-                if float((u * v).sum()) / (float(np.sqrt((u * u).sum() * (v * v).sum())) + 1e-6) < .8:
-                    return False
-        return True
+            (cards if key[0] == "c" else medals).append(self._alike(p, b[key][0]))
+        return not cards or sum(cards) > .5 * len(cards), all(medals)
 
     def step(self, grab, width):
         """grab(x, y, w, h) gives a piece of the screen. Returns "hide", "read" or None (nothing to do)."""
-        x, y, w, h = WINDOW
-        if self.reader.is_open(grab(width // 2 + x, y, w, h)) < .6:
+        if not any(self.reader.is_open(grab(width // 2 + x, y, w, h), n) >= .6
+                   for n, (x, y, w, h) in (("okno", WINDOW), ("okno2", WINDOW2))):
             self.forget()
             return "hide"
         left, right = grab(CARD_X - 20, 0, 40, 1440), grab(width - 245, 700, 185, 340)
@@ -962,11 +1069,21 @@ class Watcher:
         def cut(x, y, w, h):
             return left[y:y + h] if x > 0 else right[y - 700:y - 700 + h, x + 245:x + 245 + w]
         now = self._signature(cut)
-        same = self.sig is not None and self._same(self.sig, now, width)
+        same, medals = self._same(self.sig, now, width) if self.sig is not None else (False, True)
         if same and self.last and self.last[1].reward is not None:   # did he choose the key card?
             y = self.last[0].cards[self.last[1].reward][2]
             on = self.reader.glow(grab(CARD_X - 92, y - 60, 184, 120))
             same = on == (self.last[0].pick == self.last[1].reward)
+        if same and not medals and self.last and self.last[1].reward is None:
+            # a medallion was used, or a description lies over them: look once, then wait for something new
+            if self.skip is not None and self._same(self.skip, now, width)[1]:
+                medals = True
+            elif self.wait is not None and self._same(self.wait, now, width)[1]:
+                self.skip = now
+                return "read"
+            else:
+                self.wait = now
+                return None
         if same:
             self.wait = None
             if self.away and self.last:    # the tooltip is gone and nothing changed: the same advice again
@@ -974,7 +1091,7 @@ class Watcher:
                 return "again"
             return None
         self.away = True
-        if self.wait is not None and self._same(self.wait, now, width):
+        if self.wait is not None and all(self._same(self.wait, now, width)):
             return "read"                  # the cards stopped moving
         self.wait = now
         return "hide" if self.sig is not None else None
@@ -984,14 +1101,34 @@ class Watcher:
         b = self.reader.look(rgb)
         bad = self.reader.hidden(rgb, b)
         old = self.board
-        odd = False
-        if old is not None:                # while the window is open the board changes only by the cards you lay
-            new = sum(map(bool, b.r)) - sum(map(bool, old.r))
-            used = len(old.cards) + len(old.medals) - len(b.cards) - len(b.medals)
-            odd = new != used or any(r and not q for r, q in zip(old.r, b.r))
         self.tries += 1
-        # something lies over the board (the description of a card): keep the old advice and wait
-        if (bad > 2 and (old is not None or self.tries < 40)) or (odd and self.tries < 6):
+        if old is not None and self.last and self.last[1].reward is None and not any(c[0] in ("K", "O") for c in b.cards):
+            # while the window is open the board changes only by the cards and medallions you use
+            new = [i for i in range(N) if b.r[i] and not old.r[i] and b.r[i] != "?"]
+            gone = [i for i in range(N) if old.r[i] and not b.r[i]]
+            cards = len(old.cards) - len(b.cards)
+            medals = len(old.medals) - len(b.medals)
+            burnt = sum(c[0] == "SR" for c in old.cards) - sum(c[0] == "SR" for c in b.cards)
+            if not cards and not new:
+                self.away = False
+                return self.last           # nothing was laid: the same advice, whatever lies over the board
+            if burnt == 1 and cards == 1:
+                if bad > 2 or len(gone) != 1:
+                    if self.tries < 6 or bad > 2:
+                        return None
+            elif new and len(new) in (cards, cards + max(0, medals)) and cards >= 0:
+                q = old.copy()             # what is hidden now was seen before
+                q.fixed, q.seen = old.fixed, old.seen
+                for i in new:
+                    q.r[i], q.m[i] = b.r[i], b.m[i]
+                for i in range(N):         # a room can change next to a new one
+                    if old.r[i] and b.r[i] in ROOMS:
+                        q.r[i] = b.r[i]
+                q.cards, q.medals, q.pick, q.greens, q.scores, q.width = b.cards, b.medals, b.pick, b.greens, b.scores, b.width
+                b = q
+            elif bad > 2 or self.tries < 6:
+                return None
+        elif bad > 2 and (old is not None or self.tries < 40):
             return None
         self.tries, self.drawn = 0, []
         self.sig = self._signature(lambda x, y, w, h: rgb[y:y + h, (x if x > 0 else rgb.shape[1] + x):][:, :w])
