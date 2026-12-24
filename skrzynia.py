@@ -330,6 +330,15 @@ def to_number(text):
     return float(text[:-1]) * 1000 if text.endswith("K") else float(text or 0)
 
 
+PLATE = 290, 80, 90, 26     # a piece of the golden plate with the title: the same in every tab
+
+
+def is_open(img):
+    """img: BGR picture of PLATE. Almost all gold = the stash may be open. Costs next to nothing."""
+    a = img.astype(np.int16)
+    return float(((a[..., 2] > 120) & (a[..., 2] - a[..., 0] > 30)).mean()) > .8
+
+
 # ---------- which tab ----------
 class Tabs:
     def __init__(self):

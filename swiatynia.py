@@ -430,7 +430,7 @@ def fits(b, R, t, card, sides=0):
         j = NB[t][k]
         if j < 0 or not b.r[j]:
             continue
-        if card == "P" and b.r[j] not in ROOMS and not (sides >> k & 1 and is_open(b, j, k ^ 1)):
+        if card == "P" and b.r[j] not in ROOMS and not (sides >> k & 1 and (b.r[j] == "P" or is_open(b, j, k ^ 1))):
             continue
         at.append(j)
         touch = touch or j in R
@@ -478,6 +478,11 @@ def put(b, t, card, sides=0):
     """New board with the card on cell t (a garrison changes next to a Spymaster or a Synthflesh Lab)."""
     c = b.copy()
     c.r[t], c.m[t] = card, sides
+    if card == "P":                        # the game opens the closed side of the path next to it
+        for k in range(4):
+            j = NB[t][k]
+            if j >= 0 and sides >> k & 1 and c.r[j] == "P":
+                c.m[j] |= 1 << (k ^ 1)
     for i in [t] + [j for j in NB[t] if j >= 0]:
         if c.r[i] in GARRISON:
             near = {c.r[j] for j in NB[i] if j >= 0}
@@ -506,7 +511,7 @@ class Need:
         self.R = R = reach(b)
         self.front = [i for i in range(N) if not b.r[i] and any(
             (j := NB[i][k]) >= 0 and j in R and b.r[j] not in ("K", "X")
-            and (not paths or b.r[j] == "P" and b.m[j] >> (k ^ 1) & 1) for k in range(4))]
+            and (not paths or b.r[j] == "P") for k in range(4))]
         s = _spread(b, self.front)
         kd = key is None or key in R
         bd = not boss or (BOSS in R and is_open(b, BOSS, 0))
@@ -934,7 +939,7 @@ def forward(b, cards, used, key, boss, later=None, closed=()):
                 here = sum(d[t] for d in to)
                 if here >= FAR or not fits(b, R, t, "P", m):
                     continue
-                ends = [sum(d[NB[t][k]] for d in to) for k in range(4) if m >> k & 1 and NB[t][k] >= 0 and not b.r[NB[t][k]]]
+                ends = [sum(d[NB[t][k]] for d in to) for k in range(4) if NB[t][k] >= 0 and not b.r[NB[t][k]]]
                 if not ends or min(ends) >= here:
                     continue
                 q = put(b, t, "P", m)

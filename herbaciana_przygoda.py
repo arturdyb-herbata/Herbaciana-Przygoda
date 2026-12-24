@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.7.7"
+VERSION = "1.7.8"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -51,7 +51,7 @@ TRADE_HOTKEY = "ctrl+f7"   # otwórz trade dla najlepszej nagrody z ostatniego o
 RUNES_HOTKEY = "shift+f7"  # menu: runy do omijania
 STATS_HOTKEY = "alt+f7"    # pokaż ranking 5 najlepszych nagród
 AUTO_DETECT = True         # sam wykrywaj okno nagród (False = tylko klawisz)
-CHECK_EVERY_SEC = 0.4      # jak często sprawdzać, czy okno jest otwarte
+CHECK_EVERY_SEC = 0.5      # jak często sprawdzać, czy okno jest otwarte
 HIDE_AFTER_SEC = 20        # przy ręcznym F7: ile sekund ceny zostają na ekranie
 PRICE_REFRESH_MIN = 20     # co ile minut odświeżać ceny z poe.ninja (w tle)
 # Fragment ekranu do odczytu (ułamki szerokości/wysokości): lewo, góra, prawo, dół.
@@ -1453,7 +1453,6 @@ class Overlay:
                 self._message(kind, payload)
             except Exception as e:                 # one bad picture must not stop the whole overlay
                 print(f"Rysowanie ({kind}):", repr(e))
-        self.root.attributes("-topmost", True)
         self.root.after(100, self._poll)
 
     def _message(self, kind, payload):
@@ -1699,6 +1698,15 @@ class Overlay:
                             asked = now
                             st.icons.load(self.prices.pics)       # only what is not on disk yet
                         k = (rect[3] - rect[1]) / 1440
+                        if st.last is None:                    # closed: look only at a piece of its title
+                            x, y, w, h = skrzynia.PLATE
+                            shot = sct.grab({"left": rect[0] + round(x * k), "top": rect[1] + round(y * k),
+                                             "width": round(w * k), "height": round(h * k)})
+                            if not skrzynia.is_open(np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3]):
+                                if shown is not None:
+                                    shown = None
+                                    self.q.put(("stash", None))
+                                continue
                         shot = sct.grab({"left": rect[0], "top": rect[1],
                                          "width": round(skrzynia.W * k), "height": round(skrzynia.H * k)})
                         img = np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3]
@@ -1981,7 +1989,8 @@ class Overlay:
     # automatic detection of the reward window (background thread)
     def watch(self):
         shown_bars = 0
-        last_fail = 0.0
+        last_fail = looked = 0.0
+        there = False
         while True:
             time.sleep(CHECK_EVERY_SEC)
             try:
@@ -1991,6 +2000,11 @@ class Overlay:
                         self.q.put(("hide", None))
                     continue
                 if self.covered:
+                    continue
+                now = time.time()
+                if now - looked > 2:                         # without the game there is nothing to look for
+                    there, looked = game_rect() is not None, now
+                if not there:
                     continue
                 img, ox, oy = capture_primary()
                 bars = bar_rows(img)
@@ -2153,7 +2167,23 @@ def remove_autostart():
         pass
 
 
+def be_gentle():
+    """The game goes first: lower priority for us, and picture comparing on at most two cores."""
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.SetPriorityClass(ctypes.c_void_p(k.GetCurrentProcess()), 0x4000)      # below normal
+    except Exception:
+        pass
+    try:
+        import cv2
+        cv2.setNumThreads(2)
+    except Exception:
+        pass
+
+
 def main():
+    be_gentle()
     remove_autostart()
     if already_running():
         message_box("Program już działa. Szukaj ikony herbacianego ludka przy zegarku (może być pod strzałką ^).")
