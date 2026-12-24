@@ -212,6 +212,31 @@ def ring(w, h, color, thick, radius):
     return hard(im.resize((w, h), Image.LANCZOS))
 
 
+def tray_icon(n=64):
+    """The tea bag for the clock corner: wide, with big eyes, so that it is clear at 16 px too."""
+    N = 512
+    im = Image.new("RGBA", (N, N))
+    d = ImageDraw.Draw(im)
+
+    def q(*v):
+        return [N * x / 100 for x in v]
+
+    def bag(g, fill):
+        d.polygon(q(24 - g, 100, 5 - g, 96, 5 - g, 40 - g * .4, 24 - g * .4, 15 - g, 62 + g * .4, 15 - g, 81 + g, 40 - g * .4,
+                    81 + g, 96, 62, 100), fill=fill)
+    d.line(q(43, 16, 50, 4, 76, 5, 84, 16), fill=(250, 244, 230), width=round(N * .045), joint="curve")
+    bag(0, (92, 58, 24))
+    d.polygon(q(10, 95, 10, 42, 27, 20, 59, 20, 76, 42, 76, 95), fill=(247, 226, 180))
+    d.rectangle(q(10, 73, 76, 95), fill=(158, 78, 34))
+    for x in (28, 58):
+        d.ellipse(q(x - 15, 36, x + 15, 67), fill=(40, 26, 18))
+        d.ellipse(q(x - 11.5, 39.5, x + 11.5, 63.5), fill=(255, 255, 255))
+        d.ellipse(q(x - 5, 45, x + 8, 60), fill=(20, 14, 12))
+    d.rounded_rectangle(q(70, 12, 99, 45), N * .04, fill=(110, 24, 16))
+    d.rounded_rectangle(q(74, 16, 95, 41), N * .03, fill=(224, 68, 44))
+    return im.resize((n, n), Image.LANCZOS)
+
+
 # ---------- prices of rewards ----------
 BRONZE = (214, 176, 112), (104, 74, 40)            # metal frames: light at the top, dark at the bottom
 RUBY = (240, 112, 92), (134, 32, 26)

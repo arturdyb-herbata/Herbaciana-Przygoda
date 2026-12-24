@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.7.2, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.7.3, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -6,7 +6,7 @@ Gdy w grze otworzysz okno z nagrodami (np. "Runeshape Combinations"),
 program sam je wykrywa, odczytuje nazwy (OCR Windowsa), bierze ceny
 z poe.ninja i obok każdej nagrody pokazuje cenę z ikoną Exalta/Divine:
   ZIELONA ramka = najlepsza nagroda, BRĄZOWE = reszta, "brak ceny" = poe.ninja jej nie ma,
-  CZERWONA ramka wokół całej nagrody = jest przy niej runa, której nie chcesz.
+  CZERWONA ramka na cenie i na runie = jest tam runa, której nie chcesz.
 Po zamknięciu okna ceny znikają.
 Program nie wysyła do gry żadnych klawiszy ani kliknięć. Nie używa Claude
 ani żadnych płatnych usług, potrzebuje tylko internetu (poe.ninja).
@@ -73,6 +73,8 @@ ALARM DŹWIĘKOWY
 JEŚLI COŚ NIE DZIAŁA
 --------------------
 - Klawisze nie działają w grze: uruchom start.bat jako administrator.
+  Wszystko otworzysz też z menu ikony przy zegarku, bez klawiszy. Na niektórych laptopach
+  F7 działa dopiero razem z klawiszem Fn.
 - Jakaś nagroda nie ma ceny: wyślij mi plik ostatni_odczyt.txt z folderu
   programu (to, co program odczytał z ostatniego okna).
 - "Nie znalazłem nagród": program zapisze debug_ocr.txt i debug_ekran.png
@@ -108,9 +110,8 @@ RUNY DO OMIJANIA (ostrzeżenie na czerwono)
   "Runy do omijania...") otwiera okienko ze wszystkimi 33 runami.
 - Klik na runę = ostrzegaj, drugi klik = nie ostrzegaj. Zapisuje się od razu.
   Po najechaniu na runę widać na dole, co daje potworom. Esc albo SHIFT+F7 zamyka.
-- Gdy zaznaczona runa jest przy nagrodzie: czerwona ramka na runie, druga wokół całej
-  nagrody razem z ceną i napis z czaszką i nazwą runy. Ceny pojawiają się pierwsze,
-  ostrzeżenia ułamek sekundy później.
+- Gdy zaznaczona runa jest przy nagrodzie: czerwona ramka na runie, cena na czerwono
+  i napis z czaszką i nazwą runy. Ceny pojawiają się pierwsze, ostrzeżenia ułamek sekundy później.
 - Na start zaznaczona jest tylko Bloodletting (brak leechu).
 - Folder "grozne_runy" ze starszych wersji nie jest już używany, można go usunąć.
 

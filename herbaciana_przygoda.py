@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.7.2"
+VERSION = "1.7.3"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -477,7 +477,6 @@ class History:
 
 
 # ---------- currency icons (28x28 PNG, base64) ----------
-DIVINE_ICON = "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"
 
 
 # ---------- screen + OCR (Windows) ----------
@@ -1006,6 +1005,72 @@ class RuneMenu:
             w.destroy()
 
 
+# ---------- keys ----------
+MODS = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12}
+
+
+def key_codes(name):
+    """"shift+f7" -> ({"shift"}, 0x76); None when it is something unusual."""
+    *mods, key = [t.strip() for t in name.lower().split("+")]
+    if any(m not in MODS for m in mods):
+        return None
+    if re.fullmatch(r"f([1-9]|1\d|2[0-4])", key):
+        return set(mods), 0x6F + int(key[1:])
+    if re.fullmatch(r"[a-z0-9]", key):
+        return set(mods), ord(key.upper())
+    return None
+
+
+class Keys:
+    """Watches our keys itself. The "keyboard" library needs that nothing else is pressed (it fails while you walk
+    with W/A/S/D, or when it missed the release of some key) and repeats a held key; here one press = one action."""
+    def __init__(self, table, state=None):
+        self.table = [(*key_codes(k), f) for k, f in table]
+        self.state = state or self._windows()
+        self.down = {}
+
+    @staticmethod
+    def _windows():
+        f = ctypes.windll.user32.GetAsyncKeyState
+        f.restype = ctypes.c_short
+        return f
+
+    def step(self):
+        mods = {n for n, c in MODS.items() if self.state(c) & 0x8000}
+        for key in {k for _, k, _ in self.table}:
+            v = self.state(key)
+            now, was = bool(v & 0x8000), self.down.get(key, False)
+            self.down[key] = now
+            if not was and (now or v & 1 and key in self.seen):
+                for m, k, f in self.table:
+                    if k == key and m == mods:
+                        f()
+        self.seen = {k for _, k, _ in self.table}
+    seen = ()                              # the first look only clears old presses
+
+    def run(self):
+        while True:
+            try:
+                self.step()
+            except Exception as e:
+                print("Klawisze:", repr(e))
+                time.sleep(2)
+            time.sleep(0.02)
+
+
+def listen_keys(table):
+    if all(key_codes(k) for k, _ in table):
+        try:
+            keys = Keys(table)
+            threading.Thread(target=keys.run, daemon=True).start()
+            return
+        except Exception as e:
+            print("Klawisze:", repr(e))
+    import keyboard
+    for k, f in table:
+        keyboard.add_hotkey(k, f)
+
+
 # ---------- alarm sound ----------
 ALARM_FILE = os.path.join(HERE, "alarm.wav")
 
@@ -1294,6 +1359,7 @@ class Overlay:
         self._make_click_through()
         self._pin()
         self.covered = False      # another window in front of the game
+        self.menu_ready = 0.0     # when the window with runes was opened or closed
         self._cover()
         self.root.after(3000, self.write_diag)
         self.draw_hud()
@@ -1400,7 +1466,7 @@ class Overlay:
             if self.visible and self.last_rows is old:
                 self._draw(new)
         elif kind == "runemenu":
-            self.rune_menu()
+            self.rune_menu(payload)
         elif kind == "msg":
             self._draw([], payload)
         elif kind == "hud":
@@ -1482,15 +1548,29 @@ class Overlay:
         if self.visible and self.last_rows:
             self._draw(self.last_rows)
 
-    def rune_menu(self):
+    def rune_menu(self, asked=None):
+        """asked: when the key was pressed. A second press before the window appeared must not close it again."""
+        if asked and asked < self.menu_ready + 0.3:
+            return
         if self.menu and self.menu.win:
             self.menu.close()
             return
-        self.menu = RuneMenu(self.root, self.redraw, self._scale())
-        g = game_rect()
-        cx, cy = ((g[0] + g[2]) / 2, (g[1] + g[3]) / 2) if g else (self.root.winfo_screenwidth() / 2,
-                                                                  self.root.winfo_screenheight() / 2)
-        self.menu.place(cx, cy)
+        before = set(self.root.winfo_children())
+        try:
+            self.menu = RuneMenu(self.root, self.redraw, self._scale())
+            g = game_rect()
+            cx, cy = ((g[0] + g[2]) / 2, (g[1] + g[3]) / 2) if g else (self.root.winfo_screenwidth() / 2,
+                                                                      self.root.winfo_screenheight() / 2)
+            self.menu.place(cx, cy)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()                      # goes to program.log
+            for w in set(self.root.winfo_children()) - before:
+                w.destroy()
+            self.menu = None
+            self._popup("Okno run się nie otworzyło", [[(repr(e)[:70], wyglad.CREAM, "l")]],
+                        "Wyślij plik program.log z folderu programu.")
+        self.menu_ready = time.time()
 
     def show_ranking(self):
         w, rows = wyglad, []
@@ -1745,12 +1825,6 @@ class Overlay:
             self._put(w.price_tag(r, sizes, k, bool(bad)), lx, ly - 23 * k, "rewards")
             end = lx + sizes[1]
             if bad:
-                t = bad[0][3]
-                y0 = min(b[2] for b in bad) - 8
-                y1 = max(max(b[2] for b in bad) + t, r["y"] + r["h"] + 0.2 * t) + 8
-                x0, x1 = min(b[1] for b in r["runes"]) - 10, end + 8 * k       # the reward together with its price
-                y0, y1 = min(y0, ly - 28 * k), max(y1, ly + 28 * k)
-                self._put(w.ring(round(x1 - x0), round(y1 - y0), w.DANGER, 2.8, round(9 * k)), x0, y0, "rewards")
                 for _, bx, by, q in bad:
                     self._put(w.ring(q + 10, q + 10, w.DANGER, 3.4, round(8 * k)), bx - 5, by - 5, "rewards")
                 names = list(dict.fromkeys(b[0] for b in bad))
@@ -1759,7 +1833,7 @@ class Overlay:
                     parts.append(("text", n + ("," if i < len(names) - 1 and len(names) > 2 else ""), (255, 238, 228)))
                     if len(names) < 3:
                         parts.append(("thin", RUNES[n][0], (255, 190, 172)))
-                self._label(end + 18 * k, ly, parts, "rewards", w.DANGER, k, tint=(200, 30, 20), thick=2.2)
+                self._label(end + 10 * k, ly, parts, "rewards", w.DANGER, k, tint=(200, 30, 20), thick=2.2)
         self.visible = True
         if self.hide_job:
             self.root.after_cancel(self.hide_job)
@@ -1907,18 +1981,13 @@ class Overlay:
 # ---------- tray icon ----------
 def start_tray(ov):
     try:
-        import base64
-        import io
         import pystray
         from pystray import Menu, MenuItem as Item
     except Exception as e:
         print("Ikona w zasobniku niedostępna (brak pystray):", e)
         return
 
-    try:
-        img = Image.open(os.path.join(HERE, "grafika", "torebka.png")).convert("RGBA")
-    except OSError:
-        img = Image.open(io.BytesIO(base64.b64decode(DIVINE_ICON))).convert("RGBA")
+    img = wyglad.tray_icon()
 
     def toggle(key):
         def f(icon, item):
@@ -1961,7 +2030,7 @@ def start_tray(ov):
         Item("Licznik charmów na ekranie", toggle("charms"), checked=lambda i: SET["charms"]),
         Item("Ceny w skrzyni", toggle("stash"), checked=lambda i: SET["stash"]),
         Item("Podpowiedzi w Temple", toggle("temple"), checked=lambda i: SET["temple"]),
-        Item(f"Runy do omijania... ({RUNES_HOTKEY.upper()})", lambda i, it: ov.q.put(("runemenu", None))),
+        Item(f"Runy do omijania... ({RUNES_HOTKEY.upper()})", lambda i, it: ov.q.put(("runemenu", time.time()))),
         Menu.SEPARATOR,
         Item("Miejsce paska sesji", radio("hud_place", ["left", "center", "right"],
                                           lambda v: {"left": "z lewej", "center": "na środku", "right": "z prawej"}[v])),
@@ -2042,7 +2111,6 @@ def main():
         pass
     global VX, VY, VW, VH
     VX, VY, VW, VH = virtual_screen()
-    import keyboard
     prices = Prices()
     age = prices.load()
     ov = Overlay(prices, History())
@@ -2055,10 +2123,9 @@ def main():
             first.append(1)
             ov.q.put(("msg", f"Gotowe. 1 Divine = {prices.ex_rate:.0f} Exalted"))
     prices.start_background(ready)
-    keyboard.add_hotkey(HOTKEY, ov.trigger)
-    keyboard.add_hotkey(TRADE_HOTKEY, ov.trade)
-    keyboard.add_hotkey(RUNES_HOTKEY, lambda: ov.q.put(("runemenu", None)))
-    keyboard.add_hotkey(STATS_HOTKEY, lambda: ov.q.put(("ranking", None)))
+    listen_keys([(HOTKEY, ov.trigger), (TRADE_HOTKEY, ov.trade),
+                 (RUNES_HOTKEY, lambda: ov.q.put(("runemenu", time.time()))),
+                 (STATS_HOTKEY, lambda: ov.q.put(("ranking", None)))])
     try:
         import mouse
         mouse.on_click(ov.on_click)
