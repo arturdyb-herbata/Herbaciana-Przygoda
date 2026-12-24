@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.8, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.8.2, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -25,7 +25,7 @@ INSTALACJA (raz)
 UŻYWANIE
 --------
 - Uruchom start.bat. Czarne okno po chwili samo zniknie, program działa dalej w tle
-  (ikona herbacianego ludka przy zegarku). Wyłączasz go tylko tam: prawy przycisk -> "Zakończ".
+  (ikona herbacianego ludka przy zegarku). Jeśli już działa, start.bat uruchomi go od nowa. Wyłączasz go tylko tam: prawy przycisk -> "Zakończ".
 - W grze ustaw "Windowed Fullscreen" (okno bez ramki). W trybie "Fullscreen"
   nakładki nie widać.
 - Klawisze:
@@ -89,7 +89,8 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
 ---------------------------------------------
 - Otwórz Temple Console. Program odczyta planszę, karty i medaliony, a po chwili pokaże:
   jeden krok naraz: strzałka prowadzi od karty do pola, na którym ją położyć. Następne kroki
-  mają małe, przygaszone numery. Klikniesz w grze inną kartę? Strzałka przeskoczy na nią.
+  mają małe, przygaszone numery. Klikniesz w grze inną kartę? Strzałka przeskoczy na nią,
+  a numery zostaną te same.
   Złote = droga do celu, szare = karty z boku: mają zniknąć zamiast drogi po wyjściu.
 - Cel: jeśli na planszy jest klucz (Royal Access Chamber), prowadzi do klucza i Atziri
   w jednym runie. Jeśli klucza nie ma, prowadzi do Architekta.
@@ -104,6 +105,9 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
 - Medaliony: gdy któryś domyka drogę, dostanie numer. Trzy działają na pokój, który już stoi:
   Estazunti (dodatkowa karta od Architekta) kładziesz na pole Architekta PRZED walką z nim,
   z kłódką na koniec drogi, którego szkoda stracić, strzałka podnosi poziom pokoju.
+- Medalion Puhuarte (złota maska) losuje karty od nowa. Program każe najpierw położyć karty na drogę,
+  a potem przelosować resztę. Kart od Architekta nie przelosuje.
+- Gdy klucz już stoi, w konsoli Architekta czerwone ramki pokażą, gdzie skarbiec zasłoniłby drogę.
 - Przy 6/6 medalionach gra nie pozwala podnieść następnego. Program wskaże wtedy najsłabszy
   (szary numer, "zwolni miejsce na nowy"): najpierw taki, który przedłuży drogę, a jak się nie
   da, to z boku. Mocniejsze zostawia na moment, gdy domkną drogę do Architekta albo klucza.
@@ -112,7 +116,8 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
 - Kliknij kartę albo medalion: program porówna swoje pole z zielonymi polami gry. Gdy gra tam
   nie pozwala, sam policzy podpowiedź od nowa (na moment zniknie, żeby zobaczyć czystą planszę).
 - W folderze "temple_zapis" zostaje 60 ostatnich plansz (obrazek i odczyt). Przydają się do
-  poprawiania podpowiedzi, wysyłasz je tylko sam.
+  poprawiania podpowiedzi, wysyłasz je tylko sam. Plik "nauka.jsonl" zapisuje, które
+  pola gra podświetla po kliknięciu karty.
 - Wyłączanie: okno ustawień (SHIFT+F8) -> "Podpowiedzi w Temple".
 
 

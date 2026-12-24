@@ -40,6 +40,9 @@ if errorlevel 1 goto nolibs
 
 :run
 echo Uruchamiam. To okno zaraz zniknie, a program bedzie przy zegarku (ikona herbacianego ludka).
+rem Jesli program juz dziala, zamknij go, zeby ruszyla nowa wersja (tylko ten program, nic innego).
+powershell -NoProfile -Command "Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -like '*herbaciana_przygoda.py*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }" >nul 2>nul
+timeout /t 1 >nul
 start "" ".venv\Scripts\pythonw.exe" herbaciana_przygoda.py
 timeout /t 3 >nul
 exit /b 0
