@@ -14,7 +14,9 @@ import urllib.request
 import numpy as np
 
 W, H = 885, 1015           # the stash panel at game height 1440 (it always sits at the left edge)
-TITLES = {"currency": "Currency", "delirium": "Delirium", "essence": "Esencje", "fragments": "Fragmenty", "runes": "Runy 1", "cores": "Runy 2", "expedition": "Expedition", "breach": "Katalizatory", "abyss": "Abyss", "souls": "Soul Cores", "idols": "Idole", "eyes": "Augmenty", "ritual": "Ritual"}
+TITLES = {"currency": "Currency", "delirium": "Delirium", "essence": "Esencje", "fragments": "Fragmenty", "runes": "Runy 1", "cores": "Runy 2", "expedition": "Expedition", "breach": "Katalizatory", "abyss": "Abyss", "souls": "Soul Cores", "idols": "Idole", "idols6": "Idole", "eyes": "Augmenty", "ritual": "Ritual"}
+# the second row of idols has six places, or seven once the game shows one more: the same tab in two layouts
+TWINS = {"idols": "idols6", "idols6": "idols"}
 # tab: [item name, x, y, width, height]; "*" = free slot, any item can lie there (recognised by its icon)
 LAYOUTS = {
     "currency": [
@@ -188,6 +190,19 @@ LAYOUTS = {
         ["Atziri's Soul Core of Vitality", 360, 898, 79, 79], ["Atziri's Soul Core of Alacrity", 450, 898, 79, 79], ["Atziri's Soul Core of Inoculation", 540, 898, 79, 79],
     ],
     "idols": [
+        ["Snake Idol", 90, 295, 79, 79], ["Primate Idol", 180, 295, 79, 79], ["Owl Idol", 270, 295, 79, 79],
+        ["Cat Idol", 360, 295, 79, 79], ["Wolf Idol", 450, 295, 79, 79], ["Boar Idol", 540, 295, 79, 79],
+        ["Bear Idol", 630, 295, 79, 79], ["Ox Idol", 720, 295, 79, 79], ["Stag Idol", 135, 403, 79, 79],
+        ["Rabbit Idol", 225, 403, 79, 79], ["Fox Idol", 315, 403, 79, 79], ["Panther Idol", 405, 403, 79, 79],
+        ["Stoat Idol", 495, 403, 79, 79], ["Hawk Idol", 585, 403, 79, 79], ["*", 675, 403, 79, 79], ["Idol of Sirrius", 135, 556, 79, 79],
+        ["Idol of Thruldana", 225, 556, 79, 79], ["Idol of Grold", 315, 556, 79, 79], ["Idol of Eeshta", 405, 556, 79, 79],
+        ["Idol of Egrin", 495, 556, 79, 79], ["Idol of Maxarius", 585, 556, 79, 79], ["Idol of Ralakesh", 675, 556, 79, 79],
+        ["Idol of Greust", 135, 709, 79, 79], ["Idol of Yeena", 225, 709, 79, 79], ["Idol of Eramir", 315, 709, 79, 79],
+        ["Idol of Oak", 405, 709, 79, 79], ["Idol of Alira", 495, 709, 79, 79], ["Idol of Kraityn", 585, 709, 79, 79],
+        ["Idol of Silk", 675, 709, 79, 79], ["Idol of the Sycophant", 315, 862, 79, 79], ["Idol of the Martyr", 405, 862, 79, 79],
+        ["Idol of the Pharisee", 495, 862, 79, 79],
+    ],
+    "idols6": [
         ["Snake Idol", 90, 295, 79, 79], ["Primate Idol", 180, 295, 79, 79], ["Owl Idol", 270, 295, 79, 79],
         ["Cat Idol", 360, 295, 79, 79], ["Wolf Idol", 450, 295, 79, 79], ["Boar Idol", 540, 295, 79, 79],
         ["Bear Idol", 630, 295, 79, 79], ["Ox Idol", 720, 295, 79, 79], ["Stag Idol", 180, 403, 79, 79],
@@ -369,6 +384,12 @@ class Tabs:
                 continue
             seen = [self.frame(gray, s) >= MIN_FRAME for s in slots]
             if sum(seen) >= need * len(slots):
+                other = TWINS.get(k)
+                if other:                       # which of the two layouts? only the places that differ count
+                    also = [self.frame(gray, s) >= MIN_FRAME for s in LAYOUTS[other]]
+                    mine = sum(v for s, v in zip(slots, seen) if s not in LAYOUTS[other])
+                    if sum(v for s, v in zip(LAYOUTS[other], also) if s not in slots) > mine:
+                        return other, also
                 return k, seen
         return None, None
 

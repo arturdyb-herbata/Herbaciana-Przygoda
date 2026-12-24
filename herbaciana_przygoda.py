@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.7.3"
+VERSION = "1.7.4"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 

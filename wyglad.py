@@ -608,7 +608,9 @@ def button(text, k, main=False, hot=False):
 
 # ---------- Temple ----------
 def tile(k, text, main=True):
-    """Free cell to put a card on: dark amber diamond with a number (grey for the side ones)."""
+    """Free cell to put a card on: dark amber diamond with a number (grey for the side ones).
+    Smaller than the cell, so that the green light of the game stays visible around it."""
+    px, k = round(27 * k), k * .8
     w, h = round(132 * k), round(113 * k)
     line, fill = ((255, 207, 131), (92, 62, 24)) if main else ((132, 148, 170), (32, 40, 54))
     im = Image.new("RGBA", (w * SS, h * SS))
@@ -617,7 +619,7 @@ def tile(k, text, main=True):
         x, y = o * k * SS * 1.3, o * k * SS * 1.12
         d.polygon([(w * SS / 2, y), (w * SS - x, h * SS / 2), (w * SS / 2, h * SS - y), (x, h * SS / 2)], fill=c + (255,))
     im = im.resize((w, h), Image.LANCZOS)
-    badge(im, w / 2, h / 2, text, round(27 * k), line)
+    badge(im, w / 2, h / 2, text, px, line)
     return hard(im)
 
 
