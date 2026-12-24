@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.8.6"
+VERSION = "1.8.7"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1189,6 +1189,7 @@ def listen_keys(table, click=None):
 
 # ---------- alarm sound ----------
 ALARM_FILE = os.path.join(HERE, "alarm.wav")
+TUNE_FILE = os.path.join(HERE, "swieta.wav")
 
 
 def _scaled_wav(vol):
@@ -1228,6 +1229,16 @@ def play_alarm():
             winsound.PlaySound("SystemExclamation", winsound.SND_ALIAS | winsound.SND_ASYNC)
     except Exception as e:
         print("Dźwięk nie zadziałał:", e)
+
+
+def play_tune():
+    """swieta.wav is already quiet (7%); without the file there is no tune."""
+    try:
+        import winsound
+        if os.path.exists(TUNE_FILE):
+            winsound.PlaySound(TUNE_FILE, winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
+    except Exception as e:
+        print("Melodia nie zadziałała:", e)
 
 
 # ---------- trade link ----------
@@ -1654,16 +1665,29 @@ class Overlay:
         x, y = (g[0] - VX + 30, g[1] - VY + 40) if g else (30 - VX, 40 - VY)
         self._clear("hello")
         self._label(x, y, parts, "hello", w.GOLD_LINE, k=k, h=42)
-        year = christmas(datetime.date.today())
-        if year and SET["wished"] != year:         # wishes: once, after the first start
-            try:
-                self._put(w.christmas_card(k), x, y + 32 * k, "hello")
-                SET.set("wished", year)
-            except Exception as e:
-                print("Życzenia:", repr(e))
         self.root.after(15000, lambda: self._clear("hello"))
         if late:
             self._found(tag)
+        self.wishes()
+
+    def wishes(self):
+        """Christmas: a short tune after every start, the card with wishes once. Both wait for the game."""
+        year = christmas(datetime.date.today())
+        if not year:
+            return
+        g, k = game_rect(), max(.72, self._scale())
+        if not g:
+            self.root.after(3000, self.wishes)
+            return
+        play_tune()
+        mark = year * 10 + 1                       # + 1: the second picture, with Divine in the sack
+        if SET["wished"] != mark:
+            try:
+                self._put(wyglad.christmas_card(k), g[0] - VX + 30, g[1] - VY + 40 + 32 * k, "wishes")
+                SET.set("wished", mark)
+                self.root.after(15000, lambda: self._clear("wishes"))
+            except Exception as e:
+                print("Życzenia:", repr(e))
 
     def draw_temple(self, pictures, done):
         """pictures: [(image, x, y)] on the desktop; done: event for the thread that waits for a clean screen."""

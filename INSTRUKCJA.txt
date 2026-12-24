@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.8.6, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.8.7, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -69,6 +69,8 @@ ALARM DŹWIĘKOWY
 - W paczce jest alarm.wav: krótka fanfara. Własny dźwięk
   (np. nagrany dźwięk dropu Divine z gry): podmień plik alarm.wav na swój
   (musi być WAV). Bez pliku alarm.wav gra standardowy dźwięk Windowsa.
+- Od 20 grudnia do 6 stycznia po starcie gra cicho świąteczna melodia (10 sekund).
+  Nie chcesz jej: usuń plik swieta.wav.
 
 
 JEŚLI COŚ NIE DZIAŁA
