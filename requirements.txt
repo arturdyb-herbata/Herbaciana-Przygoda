@@ -1,0 +1,8 @@
+mss>=9.0
+Pillow>=10.0
+keyboard>=0.13.5
+winsdk>=1.0.0b10
+numpy
+pystray>=0.19
+mouse>=0.7.1
+opencv-python-headless
