@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.7.8, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.8, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -32,9 +32,10 @@ UŻYWANIE
     F7       = pokaż/ukryj ceny ręcznie (gdy automat czegoś nie złapie)
     CTRL+F7  = otwórz w przeglądarce trade dla najlepszej nagrody z ostatniego okna
     SHIFT+F7 = wybór run do omijania
+    SHIFT+F8 = okno ustawień
     ALT+F7   = ranking 5 najlepszych nagród (na 12 sekund)
 - Ikona herbacianego ludka przy zegarku Windows (może być schowana pod strzałką ^):
-  prawy przycisk = menu z ustawieniami, rankingiem, historią i "Zakończ".
+  zwykły klik = okno ustawień, prawy przycisk = menu z rankingiem, historią i "Zakończ".
 
 
 CO POKAZUJE ETYKIETA PRZY NAGRODZIE
@@ -53,7 +54,7 @@ LICZNIK SESJI I HISTORIA
 - Pasek na górze ekranu: ile okien i ile Divine w tej sesji oraz dzisiaj.
   Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
   i je zamkniesz, nic się nie dolicza.
-  Wyłączysz go w menu ikony ("Licznik sesji na ekranie"), a "Miejsce paska sesji"
+  Wyłączysz go w ustawieniach ("Pasek sesji"), a "Miejsce paska sesji"
   przesuwa go na lewo, środek albo prawo.
 - Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
   cała historia i ranking; przy czyszczeniu historii zostaje kopia pliku).
@@ -63,8 +64,8 @@ LICZNIK SESJI I HISTORIA
 ALARM DŹWIĘKOWY
 ---------------
 - Gdy najlepsza nagroda jest warta co najmniej 1 Divine, program gra dźwięk.
-  Próg albo wyłączenie: menu ikony -> "Alarm dźwiękowy". Sprawdzisz: "Test dźwięku".
-  Głośność: menu ikony -> "Głośność alarmu" (10-100%, po wybraniu od razu gra próbka). Domyślnie 10%.
+  Próg albo wyłączenie: okno ustawień (SHIFT+F8).
+  Głośność: też w ustawieniach (10-100%, po wybraniu od razu gra próbka). Domyślnie 10%.
 - W paczce jest alarm.wav: krótka fanfara. Własny dźwięk
   (np. nagrany dźwięk dropu Divine z gry): podmień plik alarm.wav na swój
   (musi być WAV). Bez pliku alarm.wav gra standardowy dźwięk Windowsa.
@@ -87,7 +88,8 @@ JEŚLI COŚ NIE DZIAŁA
 TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
 ---------------------------------------------
 - Otwórz Temple Console. Program odczyta planszę, karty i medaliony, a po chwili pokaże:
-  ponumerowane pola i karty (co gdzie postawić po kolei) oraz tabelkę z opisem.
+  jeden krok naraz: strzałka prowadzi od karty do pola, na którym ją położyć. Następne kroki
+  mają małe, przygaszone numery. Klikniesz w grze inną kartę? Strzałka przeskoczy na nią.
   Złote = droga do celu, szare = karty z boku: mają zniknąć zamiast drogi po wyjściu.
 - Cel: jeśli na planszy jest klucz (Royal Access Chamber), prowadzi do klucza i Atziri
   w jednym runie. Jeśli klucza nie ma, prowadzi do Architekta.
@@ -111,7 +113,7 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   nie pozwala, sam policzy podpowiedź od nowa (na moment zniknie, żeby zobaczyć czystą planszę).
 - W folderze "temple_zapis" zostaje 60 ostatnich plansz (obrazek i odczyt). Przydają się do
   poprawiania podpowiedzi, wysyłasz je tylko sam.
-- Wyłączanie: menu ikony -> "Podpowiedzi w Temple".
+- Wyłączanie: okno ustawień (SHIFT+F8) -> "Podpowiedzi w Temple".
 
 
 RUNY DO OMIJANIA (ostrzeżenie na czerwono)
@@ -138,7 +140,7 @@ CENY W SKRZYNI
 - Szare "?" = poe.ninja nie ma ceny tego przedmiotu.
 - 14 dolnych pól w Currency to miejsca na cokolwiek. Program poznaje tam przedmiot
   po ikonie. Ikony pobiera raz do folderu "ikony" (pierwsze minuty po starcie).
-- Wyłączanie: menu ikony -> "Ceny w skrzyni".
+- Wyłączanie: okno ustawień (SHIFT+F8) -> "Ceny w skrzyni".
 - Po aktualizacji ze starszej wersji możesz usunąć plik runeshape_overlay.py.
 
 LICZNIK CHARMÓW
@@ -148,22 +150,24 @@ LICZNIK CHARMÓW
   Powrót ładunków nic nie dolicza. Zdjęcie, założenie i podmiana charma też nie.
 - Wynik zostaje po restarcie programu (charmy.json). Po zmianie charma wyzeruj licznik.
 - Menu ikony: "Charmy: ile razy użyte" (podsumowanie i średnia na godzinę),
-  "Charmy: wyzeruj licznik", "Licznik charmów na ekranie" (włącz/wyłącz).
+  "Charmy: wyzeruj licznik", a w oknie ustawień "Licznik charmów" (włącz/wyłącz).
 - Gdy któregoś charma nie da się odczytać, program zapisze obrazek w folderze
   "charmy_debug". Wyślij mi go.
 
-INNE USTAWIENIA (menu ikony)
-----------------------------
+USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
+----------------------------------------------------
+- Każda zmiana zapisuje się od razu. Okno przesuniesz, łapiąc je w pustym miejscu.
+  Zamyka je Esc, SHIFT+F8 albo "Zamknij".
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
 - Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
   zobaczysz tam "Dostępna nowa wersja", a na pasku sesji zostanie zielony napis.
 - "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
-- "Pobierz nową wersję": otwiera stronę programu.
+- "Strona programu" i "Pobierz nową wersję" w menu ikony: otwiera stronę programu.
 - Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny
   dociągają się w tle.
 
 NIC NIE WIDAĆ NA EKRANIE
 ------------------------
-- Coś zasłania grę? Nakładka się wtedy chowa. Możesz to wyłączyć w menu ikony.
+- Coś zasłania grę? Nakładka się wtedy chowa. Możesz to wyłączyć w ustawieniach (SHIFT+F8).
 - Gra musi być w trybie "Windowed Fullscreen".
 - Dalej nic? Wyślij mi pliki diagnostyka.txt i program.log z folderu programu (powstaje po starcie).

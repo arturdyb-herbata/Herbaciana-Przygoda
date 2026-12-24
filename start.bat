@@ -30,7 +30,7 @@ if not exist "%VPY%" goto novenv
 "%VPY%" -m pip install --upgrade pip
 
 :install
-set "LIBS=import numpy, PIL, cv2, mss, keyboard, mouse, pystray, winsdk"
+set "LIBS=import numpy, PIL, cv2, mss, keyboard, pystray, winsdk"
 "%VPY%" -c "%LIBS%" >nul 2>nul
 if not errorlevel 1 goto run
 echo Instaluje biblioteki, chwile to potrwa...

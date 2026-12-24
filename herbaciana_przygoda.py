@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.7.8"
+VERSION = "1.8"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -49,8 +49,10 @@ LEAGUE = "Conquerors of Wraeclast"
 HOTKEY = "f7"              # pokaż / ukryj ceny ręcznie
 TRADE_HOTKEY = "ctrl+f7"   # otwórz trade dla najlepszej nagrody z ostatniego okna
 RUNES_HOTKEY = "shift+f7"  # menu: runy do omijania
+SETTINGS_HOTKEY = "shift+f8"   # okno ustawień
 STATS_HOTKEY = "alt+f7"    # pokaż ranking 5 najlepszych nagród
 AUTO_DETECT = True         # sam wykrywaj okno nagród (False = tylko klawisz)
+LEFT = 0.42                # nagrody otwierają się z lewej: tyle szerokości gry wystarczy sprawdzać
 CHECK_EVERY_SEC = 0.5      # jak często sprawdzać, czy okno jest otwarte
 HIDE_AFTER_SEC = 20        # przy ręcznym F7: ile sekund ceny zostają na ekranie
 PRICE_REFRESH_MIN = 20     # co ile minut odświeżać ceny z poe.ninja (w tle)
@@ -62,7 +64,7 @@ DIV_THRESHOLD = 1.0
 NEWS_MIN = 30
 # Trend pokazuje się, gdy cena zmieniła się w ciągu doby o co najmniej tyle procent.
 TREND_MIN_PCT = 3
-# Poniższe wartości to tylko domyślne; zmieniasz je w menu ikony przy zegarku
+# Poniższe wartości to tylko domyślne; zmieniasz je w oknie ustawień (Shift+F8)
 # (zapisują się w settings.json).
 DEFAULTS = {
     "enabled": True,        # overlay włączony
@@ -482,14 +484,14 @@ class History:
 
 
 # ---------- screen + OCR (Windows) ----------
-def bar_rows(img):
+def bar_rows(img, share=1.0):
     """Cheap check: how many rows of the (downscaled) image are mostly the light
     parchment colour of reward bars. The open reward window gives many such rows."""
-    small = img.resize((240, max(1, int(240 * img.height / img.width))), Image.NEAREST)
+    small = img.resize((round(240 * share), max(1, int(240 * share * img.height / img.width))), Image.NEAREST)
     a = np.asarray(small, dtype=np.int16)
     r, g, b = a[..., 0], a[..., 1], a[..., 2]
     m = (r > 155) & (r >= g) & (g >= b) & ((r - b) > 14) & ((r - b) < 65) & ((r - g) < 30)
-    rows = m.mean(axis=1) > 0.25
+    rows = m.mean(axis=1) > 0.25 / share   # share: this picture is only the left part of the game
     return int(rows.sum())
 
 def virtual_screen():
@@ -563,7 +565,7 @@ def game_covered():
         return False                                          # when unsure, stay visible
 
 
-def capture_primary():
+def capture_primary(share=1.0):
     """Screenshot of the scan region of the game window (falls back to the primary monitor).
     Returns (image, left, top) with left/top in overlay-canvas coordinates."""
     import mss
@@ -576,7 +578,7 @@ def capture_primary():
             mon = sct.monitors[1]
         l, t, r, b = SCAN_REGION
         box = {"left": mon["left"] + int(mon["width"] * l), "top": mon["top"] + int(mon["height"] * t),
-               "width": int(mon["width"] * (r - l)), "height": int(mon["height"] * (b - t))}
+               "width": int(mon["width"] * (r - l) * share), "height": int(mon["height"] * (b - t))}
         shot = sct.grab(box)
         img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
         return img, box["left"] - VX, box["top"] - VY
@@ -1007,6 +1009,99 @@ class RuneMenu:
             w.destroy()
 
 
+class SettingsMenu(RuneMenu):
+    """All the options in one window; every click is saved at once."""
+    def __init__(self, ov, k=1.0):
+        self.ov, self.k = ov, max(.62, min(1.6, k))
+        w = self.win = tk.Toplevel(ov.root)
+        w.title("Ustawienia")
+        w.overrideredirect(True)
+        w.configure(bg="black")
+        w.attributes("-topmost", True)
+        try:
+            w.attributes("-transparentcolor", "black")
+        except tk.TclError:
+            pass
+        w.bind("<Escape>", lambda e: self.close())
+        self.hot, self.drag = None, None
+        im = self.make()
+        self.size = im.size
+        c = self.c = tk.Canvas(w, width=im.width, height=im.height, bg="black", highlightthickness=0, cursor="hand2")
+        c.pack()
+        self.shown = self.pic(im)
+        self.item = c.create_image(0, 0, image=self.shown, anchor="nw")
+        c.bind("<Motion>", lambda e: self.over(e.x, e.y))
+        c.bind("<Leave>", lambda e: self.over(-1, -1))
+        c.bind("<Button-1>", self.press)
+        c.bind("<B1-Motion>", self.move)
+        c.bind("<ButtonRelease-1>", lambda e: setattr(self, "drag", None))
+
+    def make(self):
+        on = lambda key, name, info: ("on", key, name, info, SET[key])
+        pick = lambda key, name, ops: ("pick", key, name, ops, SET[key])
+        news = self.ov.news
+        im, self.zones = wyglad.settings_window(self.k, f"Herbaciana Przygoda {VERSION}" + (f", dostępna nowa: {news}" if news else ""), [
+            (0, "Na ekranie", [
+                on("enabled", "Nakładka", "wszystko naraz"),
+                on("stash", "Ceny w skrzyni", "zakładki specjalne, także w folderach"),
+                on("temple", "Podpowiedzi w Temple", "gdzie położyć kartę i medalion"),
+                on("charms", "Licznik charmów", "ile razy każdy się użył"),
+                on("show_hud", "Pasek sesji", "na górze ekranu")]),
+            (0, "Ceny", [
+                pick("sell_factor", "Cena sprzedażowa", [(v, f"{v * 100:.0f}%") for v in (.7, .8, .85, .9, 1.0)]),
+                pick("low_volume_div", "Gwiazdka, gdy obrót poniżej", [(v, f"{v:g} Div") for v in (.1, .3, 1.0, 3.0)])]),
+            (1, "Zachowanie", [
+                on("hide_covered", "Chowaj pod innymi oknami", "gdy na przykład przeglądarka zasłoni grę"),
+                on("news", "Powiadamiaj o nowej wersji", f"sprawdza co {NEWS_MIN} minut")]),
+            (1, "Pasek i alarm", [
+                pick("hud_place", "Miejsce paska sesji", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
+                pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
+                pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
+        ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False),
+            ("Strona programu", "page", False), ("Zamknij", "close", True)], self.hot)
+        return im
+
+    def paint(self, *_):
+        self.shown = self.pic(self.make())
+        self.c.itemconfig(self.item, image=self.shown)
+
+    def zone(self, x, y):
+        return next((z for z in self.zones if z[0][0] <= x <= z[0][2] and z[0][1] <= y <= z[0][3]), None)
+
+    def over(self, x, y):
+        z = self.zone(x, y)
+        hot = z[1:] if z else None
+        if hot != self.hot:
+            self.hot = hot
+            self.paint()
+
+    def press(self, e):
+        z = self.zone(e.x, e.y)
+        if not z:
+            self.drag = (e.x, e.y)
+            return
+        _, key, val = z
+        ov = self.ov
+        if key == "close":
+            self.close()
+        elif key == "runes":
+            self.close()
+            ov.rune_menu()
+        elif key == "page":
+            webbrowser.open(PAGE)
+        elif key in ("ranking", "charmstats"):
+            self.close()
+            ov.q.put((key, None))
+        else:
+            SET.set(key, val)
+            if key == "volume":
+                play_alarm()
+            if key == "enabled" and not val:
+                ov.q.put(("hide", None))
+            ov.q.put(("hud", None))
+            self.paint()
+
+
 # ---------- keys ----------
 MODS = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12}
 
@@ -1026,8 +1121,9 @@ def key_codes(name):
 class Keys:
     """Watches our keys itself. The "keyboard" library needs that nothing else is pressed (it fails while you walk
     with W/A/S/D, or when it missed the release of some key) and repeats a held key; here one press = one action."""
-    def __init__(self, table, state=None):
+    def __init__(self, table, state=None, click=None):
         self.table = [(*key_codes(k), f) for k, f in table]
+        self.click, self.held = click, False           # called when the left mouse button is released
         self.state = state or self._windows()
         self.down = {}
 
@@ -1048,6 +1144,13 @@ class Keys:
                     if k == key and m == mods:
                         f()
         self.seen = {k for _, k, _ in self.table}
+        if self.click:
+            v = self.state(0x01)
+            now = bool(v & 0x8000)
+            if not now and (self.held or v & 1 and self.ready):
+                self.click()
+            self.held, self.ready = now, True
+    ready = False
     seen = ()                              # the first look only clears old presses
 
     def run(self):
@@ -1060,10 +1163,20 @@ class Keys:
             time.sleep(0.02)
 
 
-def listen_keys(table):
+def cursor():
+    """Where the mouse is, on the desktop."""
+    import ctypes.wintypes as wt
+    p = wt.POINT()
+    ctypes.windll.user32.GetCursorPos(ctypes.byref(p))
+    return p.x, p.y
+
+
+def listen_keys(table, click=None):
+    """click: no "mouse" library for this. It hooks into Windows and every move of the mouse waits for Python,
+    so the cursor stutters whenever we are busy."""
     if all(key_codes(k) for k, _ in table):
         try:
-            keys = Keys(table)
+            keys = Keys(table, click=click)
             threading.Thread(target=keys.run, daemon=True).start()
             return
         except Exception as e:
@@ -1357,6 +1470,7 @@ class Overlay:
         self.pending, self.logged = None, False
         self.charms = CharmCounter()
         self.menu = None          # rune menu window
+        self.temple_on = False    # the advice in the Temple is on screen
         self.news = None          # number of a newer version, when there is one
         self.icon = None          # icon next to the clock
         self.root.update_idletasks()
@@ -1468,6 +1582,8 @@ class Overlay:
             old, new = payload
             if self.visible and self.last_rows is old:
                 self._draw(new)
+        elif kind == "settings":
+            self.settings_menu(payload)
         elif kind == "runemenu":
             self.rune_menu(payload)
         elif kind == "msg":
@@ -1525,6 +1641,11 @@ class Overlay:
     def draw_temple(self, pictures, done):
         """pictures: [(image, x, y)] on the desktop; done: event for the thread that waits for a clean screen."""
         self._clear("temple")
+        was, self.temple_on = self.temple_on, bool(pictures)
+        if pictures and not was and SET["hud_place"] == "center":
+            self._clear("hud")                       # the bar would cover the name of the window
+        elif was and not pictures:                   # hidden for a moment, or closed?
+            self.root.after(1500, lambda: self.temple_on or self.draw_hud())
         for im, x, y in pictures:
             self._put(im, x - VX, y - VY, "temple")
         if done:
@@ -1564,7 +1685,7 @@ class Overlay:
 
     def draw_hud(self):
         self._clear("hud")
-        if not SET["show_hud"] or not SET["enabled"]:
+        if not SET["show_hud"] or not SET["enabled"] or self.temple_on and SET["hud_place"] == "center":
             return
         w, h, k = wyglad, self.history, self._scale()
         tc, td = h.today()
@@ -1586,16 +1707,21 @@ class Overlay:
         if self.visible and self.last_rows:
             self._draw(self.last_rows)
 
-    def rune_menu(self, asked=None):
+    def settings_menu(self, asked=None):
+        self.rune_menu(asked, lambda: SettingsMenu(self, self._scale()), "Okno ustawień się nie otworzyło")
+
+    def rune_menu(self, asked=None, make=None, sorry="Okno run się nie otworzyło"):
         """asked: when the key was pressed. A second press before the window appeared must not close it again."""
         if asked and asked < self.menu_ready + 0.3:
             return
         if self.menu and self.menu.win:
+            same = isinstance(self.menu, SettingsMenu) == bool(make)
             self.menu.close()
-            return
+            if same:
+                return
         before = set(self.root.winfo_children())
         try:
-            self.menu = RuneMenu(self.root, self.redraw, self._scale())
+            self.menu = make() if make else RuneMenu(self.root, self.redraw, self._scale())
             g = game_rect()
             cx, cy = ((g[0] + g[2]) / 2, (g[1] + g[3]) / 2) if g else (self.root.winfo_screenwidth() / 2,
                                                                       self.root.winfo_screenheight() / 2)
@@ -1606,7 +1732,7 @@ class Overlay:
             for w in set(self.root.winfo_children()) - before:
                 w.destroy()
             self.menu = None
-            self._popup("Okno run się nie otworzyło", [[(repr(e)[:70], wyglad.CREAM, "l")]],
+            self._popup(sorry, [[(repr(e)[:70], wyglad.CREAM, "l")]],
                         "Wyślij plik program.log z folderu programu.")
         self.menu_ready = time.time()
 
@@ -1820,7 +1946,7 @@ class Overlay:
                             show([])
                     elif todo == "again":
                         show([(im, rect[0] + x, rect[1] + y) for im, x, y in
-                              swiatynia.draw(*keeper.last, rect[2] - rect[0], k)])
+                              swiatynia.draw(*keeper.last, rect[2] - rect[0], k, keeper.now)])
                     elif todo == "read":
                         if shown:
                             show([], wait=True)
@@ -1911,14 +2037,13 @@ class Overlay:
             # count it only when you actually click one of the rewards
             self.pending, self.logged = rows, False
 
-    # called from the mouse hook (left button released anywhere)
+    # called from the thread that watches the keys (left button released anywhere)
     def on_click(self):
         rows = self.pending
         if not rows or self.logged:
             return
         try:
-            import mouse
-            mx, my = mouse.get_position()
+            mx, my = cursor()
             if self.menu and self.menu.win and self.menu.contains(mx, my):
                 return
             mx, my = mx - VX, my - VY
@@ -1990,7 +2115,7 @@ class Overlay:
     def watch(self):
         shown_bars = 0
         last_fail = looked = 0.0
-        there = False
+        there, turn = False, 0
         while True:
             time.sleep(CHECK_EVERY_SEC)
             try:
@@ -2006,8 +2131,13 @@ class Overlay:
                     there, looked = game_rect() is not None, now
                 if not there:
                     continue
-                img, ox, oy = capture_primary()
-                bars = bar_rows(img)
+                turn = (turn + 1) % 5                        # the rewards open on the left: a third of the screen
+                share = LEFT if turn else 1.0                # is enough, and now and then the whole one
+                img, ox, oy = capture_primary(share)
+                bars = bar_rows(img, share)
+                if share < 1 and not shown_bars and bars >= 6:
+                    img, ox, oy = capture_primary()
+                    bars = bar_rows(img)
                 if shown_bars:
                     if bars < max(3, shown_bars * 0.5):      # window closed
                         shown_bars = 0
@@ -2063,22 +2193,6 @@ def start_tray(ov):
             ov.q.put(("hud", None))
         return f
 
-    def choose(key, val):
-        def f(icon, item):
-            SET.set(key, val)
-            ov.q.put(("hud", None))
-        return f
-
-    def radio(key, options, fmt_label):
-        return Menu(*[Item(fmt_label(v), choose(key, v), checked=lambda item, v=v: SET[key] == v, radio=True)
-                      for v in options])
-
-    def set_volume(v):
-        def f(icon, item):
-            SET.set("volume", v)
-            play_alarm()
-        return f
-
     def open_history(icon, item):
         if os.path.exists(HISTORY_FILE):
             os.startfile(HISTORY_FILE)
@@ -2091,26 +2205,9 @@ def start_tray(ov):
         ov.q.put(("quit", None))
 
     menu = Menu(
-        Item("Overlay włączony", toggle("enabled"), checked=lambda i: SET["enabled"]),
-        Item("Licznik sesji na ekranie", toggle("show_hud"), checked=lambda i: SET["show_hud"]),
-        Item("Licznik charmów na ekranie", toggle("charms"), checked=lambda i: SET["charms"]),
-        Item("Ceny w skrzyni", toggle("stash"), checked=lambda i: SET["stash"]),
-        Item("Podpowiedzi w Temple", toggle("temple"), checked=lambda i: SET["temple"]),
+        Item(f"Ustawienia... ({SETTINGS_HOTKEY.upper()})", lambda i, it: ov.q.put(("settings", time.time())), default=True),
         Item(f"Runy do omijania... ({RUNES_HOTKEY.upper()})", lambda i, it: ov.q.put(("runemenu", time.time()))),
-        Menu.SEPARATOR,
-        Item("Miejsce paska sesji", radio("hud_place", ["left", "center", "right"],
-                                          lambda v: {"left": "z lewej", "center": "na środku", "right": "z prawej"}[v])),
-        Item("Chowaj pod innymi oknami", toggle("hide_covered"), checked=lambda i: SET["hide_covered"]),
-        Item("Cena sprzedażowa", radio("sell_factor", [0.7, 0.8, 0.85, 0.9, 1.0],
-                                        lambda v: "100% (pełna cena)" if v == 1.0 else f"{v * 100:.0f}%")),
-        Item("Gwiazdka (mało chodliwe)", radio("low_volume_div", [0.1, 0.3, 1.0, 3.0],
-                                                lambda v: f"obrót poniżej {v:g} Div")),
-        Item("Alarm dźwiękowy", radio("alert_div", [0, 0.5, 1.0, 2.0, 5.0],
-                                       lambda v: "wyłączony" if v == 0 else f"od {v:g} Div")),
-        Item("Głośność alarmu", Menu(*[Item(f"{v * 100:.0f}%", set_volume(v),
-                                             checked=lambda item, v=v: abs(SET["volume"] - v) < 0.01, radio=True)
-                                        for v in (0.1, 0.25, 0.5, 0.75, 1.0)])),
-        Item("Test dźwięku", lambda i, it: play_alarm()),
+        Item("Nakładka włączona", toggle("enabled"), checked=lambda i: SET["enabled"]),
         Menu.SEPARATOR,
         Item(f"Ranking: top 5 nagród ({STATS_HOTKEY.upper()})", lambda i, it: ov.q.put(("ranking", None))),
         Item("Otwórz historię (Excel)", open_history),
@@ -2125,7 +2222,6 @@ def start_tray(ov):
         Item(f"Trade dla najlepszej nagrody ({TRADE_HOTKEY.upper()})", lambda i, it: ov.trade()),
         Menu.SEPARATOR,
         Item(lambda i: f"Pobierz nową wersję {ov.news}" if ov.news else f"Strona programu (masz {VERSION})", lambda i, it: webbrowser.open(PAGE)),
-        Item("Powiadamiaj o nowej wersji", toggle("news"), checked=lambda i: SET["news"]),
         Item("Zakończ", quit_app),
     )
     icon = pystray.Icon("poe2overlay", img, f"Herbaciana Przygoda {VERSION}", menu)
@@ -2180,6 +2276,13 @@ def be_gentle():
         cv2.setNumThreads(2)
     except Exception:
         pass
+    try:                                   # with this flag Windows hides the cursor for every picture: it blinks
+        import mss.windows as m
+        for part in (m, getattr(m, "gdi", None)):
+            if hasattr(part, "CAPTUREBLT"):
+                part.CAPTUREBLT = 0
+    except Exception:
+        pass
 
 
 def main():
@@ -2202,12 +2305,8 @@ def main():
     prices.start_background()
     listen_keys([(HOTKEY, ov.trigger), (TRADE_HOTKEY, ov.trade),
                  (RUNES_HOTKEY, lambda: ov.q.put(("runemenu", time.time()))),
-                 (STATS_HOTKEY, lambda: ov.q.put(("ranking", None)))])
-    try:
-        import mouse
-        mouse.on_click(ov.on_click)
-    except Exception as e:
-        print("Liczenie kliknięć nie działa (brak biblioteki mouse):", e)
+                 (SETTINGS_HOTKEY, lambda: ov.q.put(("settings", time.time()))),
+                 (STATS_HOTKEY, lambda: ov.q.put(("ranking", None)))], ov.on_click)
     start_tray(ov)
     print(f"Gotowe. Ceny pokażą się same po otwarciu okna nagród ({HOTKEY.upper()} = ręcznie, "
           f"{TRADE_HOTKEY.upper()} = trade). Ustawienia: ikona herbacianego ludka przy zegarku.")
