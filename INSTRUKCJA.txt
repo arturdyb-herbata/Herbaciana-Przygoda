@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.8.3, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.8.4, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -168,7 +168,8 @@ USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
   Zamyka je Esc, SHIFT+F8 albo "Zamknij".
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
 - Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
-  zobaczysz tam "Dostępna nowa wersja", a na pasku sesji zostanie zielony napis.
+  na pasku sesji zostanie zielony napis "Nowa wersja". Przy wyłączonym pasku pokaże się w tym
+  miejscu na 6 sekund.
 - "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
 - "Strona programu" i "Pobierz nową wersję" w menu ikony: otwiera stronę programu.
 - Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny

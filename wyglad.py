@@ -159,6 +159,7 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
     size = {"big": round(23 * k), "text": round(20 * k), "small": round(17 * k), "up": round(17 * k), "down": round(17 * k)}
     font_of = {"big": "b", "text": "b", "small": "b", "up": "b", "down": "b", "thin": "r", "title": "h"}
     size["thin"], size["title"] = round(19 * k), round(19 * k)
+    font_of["new"], size["new"] = "b", round(20 * k)       # green arrow and text: a newer version
     bag = round(30 * k)
     ic, gap, ar = round(27 * k), round(7 * k), round(11 * k)
 
@@ -174,7 +175,7 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
         if p[0] == "gap":
             return round(p[1] * k)
         w = width(p[1], font_of[p[0]], size[p[0]])
-        return w + ar + round(3 * k) if p[0] in ("up", "down") else w
+        return w + ar + round((5 if p[0] == "new" else 3) * k) if p[0] in ("up", "down", "new") else w
     W = round(2 * pad + sum(wide(p) for p in parts) + gap * (len(parts) - 1))
     im = plate(W, H, line, round(9 * k), thick * max(.85, k), tint)
     x, cy = pad, H / 2
@@ -194,6 +195,9 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
         elif t in ("up", "down"):
             e = arrow(im, x, cy, ar, t == "up", UP if t == "up" else DOWN)
             write(im, e + round(3 * k), cy, p[1], "b", size[t], UP if t == "up" else DOWN)
+        elif t == "new":
+            e = arrow(im, x, cy, ar, True, GREEN)
+            write(im, e + round(5 * k), cy, p[1], "b", size[t], GREEN)
         elif t != "gap":
             write(im, x, cy, p[1], font_of[t], size[t], p[2])
         x += wide(p) + gap

@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.8.3"
+VERSION = "1.8.4"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1604,13 +1604,18 @@ class Overlay:
             self.say_hello(payload)
         elif kind == "news":
             self._found(payload)
-            self._popup("Dostępna nowa wersja", [[(f"Masz {VERSION}, na stronie czeka {payload}", wyglad.CREAM, "l")]],
-                        "Prawy klik na ikonę przy zegarku, potem Pobierz nową wersję.")
 
     def _found(self, tag):
-        """A newer version waits: the bar at the top and the menu say so until you change it."""
+        """A newer version waits: the bar at the top and the menu say so until you change it. Without the bar a small
+        label stands in its place for 6 seconds."""
         self.news = tag
         self.draw_hud()
+        if SET["enabled"] and not SET["show_hud"]:
+            w = wyglad
+            im = w.label([("bag",), ("new", f"Nowa wersja {tag}"), ("sep",), ("thin", f"masz {VERSION}", w.MUTED)], k=self._scale(), h=42)
+            self._clear("news")
+            self._put_bar(im, "news")
+            self.root.after(6000, lambda: self._clear("news"))
         try:
             self.icon.update_menu()
         except Exception:
@@ -1625,15 +1630,13 @@ class Overlay:
         parts = [("bag",)]
         if ex:
             parts += [("text", "1", w.CREAM), ("icon", "divine"), ("text", f"= {ex:.0f}", w.CREAM), ("icon", "exalt"), ("sep",)]
-        parts += [("thin" if late else "text", f"Wersja {VERSION}", w.MUTED if late else w.CREAM)]
-        if late:
-            parts += [("sep",), ("text", f"Dostępna nowa wersja {tag}", w.GREEN)]
-        elif tag:
+        parts += [("text", f"Wersja {VERSION}", w.CREAM)]
+        if tag and not late:
             parts += [("thin", "najnowsza", w.MUTED)]
         g, k = game_rect(), max(.72, self._scale())
         x, y = (g[0] - VX + 30, g[1] - VY + 40) if g else (30 - VX, 40 - VY)
         self._clear("hello")
-        self._label(x, y, parts, "hello", w.GREEN if late else w.GOLD_LINE, k=k, h=42)
+        self._label(x, y, parts, "hello", w.GOLD_LINE, k=k, h=42)
         self.root.after(15000, lambda: self._clear("hello"))
         if late:
             self._found(tag)
@@ -1693,14 +1696,19 @@ class Overlay:
                       ("big", fmt(h.session_div), w.CREAM), ("icon", "divine"), ("sep",),
                       ("title", "Dziś", w.GOLD), ("thin", windows_pl(tc), w.MUTED),
                       ("big", fmt(td), w.CREAM), ("icon", "divine")]
-                     + ([("sep",), ("text", f"Nowa wersja {self.news}", w.GREEN)] if self.news else []), k=k, h=42)
+                     + ([("sep",), ("new", f"Nowa wersja {self.news}")] if self.news else []), k=k, h=42)
+        self._put_bar(im, "hud")
+
+    def _put_bar(self, im, tag):
+        """At the top of the game: left, middle or right, as chosen in the settings."""
+        k = self._scale()
         cx, top = self._game_center()
         g, x = game_rect(), cx - im.width / 2
         if g and SET["hud_place"] == "left":
             x = g[0] - VX + 12 * k
         elif g and SET["hud_place"] == "right":
             x = g[2] - VX - im.width - 12 * k
-        self._put(im, x, top + 4 * k, "hud")
+        self._put(im, x, top + 4 * k, tag)
 
     def redraw(self):
         """Draw the same rewards again (rune icons just read, or a change in the rune menu)."""
