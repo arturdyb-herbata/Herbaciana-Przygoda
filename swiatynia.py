@@ -24,7 +24,10 @@ NAMES = {"P": "Path", "G": "Guardhouse", "TB": "Transcendent Barracks", "LB": "L
          "C": "Commander's Chamber", "A": "Depot", "B": "Bronzeworks", "D": "Dynamo", "S": "Spymaster's Study",
          "Y": "Prosthetic Research", "F": "Surgeon's Ward", "W": "Workshop", "L": "Chamber of Souls",
          "T": "Thaumaturge's Laboratory", "CR": "Crimson Hall", "Z": "Altar of Sacrifice", "V": "Sealed Vault",
-         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "M4": "Puhuarte", "O": "medalion", "?": "nieznany pokój"}
+         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "M4": "Puhuarte", "M5": "Hayoxi", "O": "medalion", "?": "nieznany pokój"}
+# the vaults of the Architect, by the number of the picture (names of the icons from the game files)
+VAULTS = {0: "z tabletami", 1: "z Lineage Support", 2: "z walutą", 3: "z runami", 4: "z unikatem", 5: "z wyjmowaniem run"}
+POOR = (0, 3)                              # worth drawing again with Hayoxi's medallion, the worst first
 ROOMS = ("G", "TB", "LB", "C", "A", "B", "D", "S", "Y", "F", "W", "L", "T", "CR", "Z", "V")
 
 
@@ -59,7 +62,7 @@ class Reader:
     def __init__(self):
         from PIL import Image
         import cv2
-        self.icons, self.window, self.plus = [], {}, None
+        self.icons, self.window, self.plus, self.vaults = [], {}, None, []
         for f in sorted(os.listdir(ART)):
             a = np.asarray(Image.open(os.path.join(ART, f)).convert("RGB"))
             name = os.path.splitext(f)[0]
@@ -74,6 +77,8 @@ class Reader:
             mask = np.ones_like(t)
             mask[-14:, -12:] = 0           # the level (II, III) stands in this corner
             self.icons.append(("O" if name[0] == "O" and name[1:].isdigit() else name, t, mask))
+            if self.icons[-1][0] == "O":
+                self.vaults.append((int(name[1:]), t, mask))
         self.cv2 = cv2
 
     def is_open(self, rgb, which="okno"):
@@ -81,6 +86,17 @@ class Reader:
         g = _gray(rgb)
         m = self.cv2.matchTemplate(self.window[which], g[4:-4, 4:-4], self.cv2.TM_CCOEFF_NORMED)
         return float(m.max())
+
+    def _vault(self, g, x, y):
+        """Which vault of the Architect lies there (number of its picture), or None when it is not certain."""
+        r = self.ICON + 5
+        x, y = int(round(x)), int(round(y))
+        a = g[y - r:y + r, x - r:x + r]
+        if a.shape != (2 * r, 2 * r):
+            return None
+        s = sorted(((float(np.nan_to_num(self.cv2.matchTemplate(a, t, self.cv2.TM_CCOEFF_NORMED, mask=m), nan=-1, posinf=-1).max()), n)
+                    for n, t, m in self.vaults), reverse=True)
+        return s[0][1] if s[0][0] > .7 and s[0][0] - s[1][0] > .08 else None
 
     def _name(self, g, x, y):
         """Most similar icon around (x, y): (name, score)."""
@@ -228,7 +244,7 @@ class Reader:
             for x in (a.shape[1] - 225, a.shape[1] - 81):
                 y = 732 + 144 * j
                 name, score = self._name(g, x, y)
-                if name in ROOMS + ("M1", "M2", "M3", "M4") and score > .66:
+                if name in ROOMS + ("M1", "M2", "M3", "M4", "M5") and score > .66:
                     out.append((name, x, y))
         return out
 
@@ -301,6 +317,10 @@ class Reader:
             if b.r[i] == "BOSS":
                 b.r[i] = "?"
         b.medals = self.medals(a, g)
+        # red button "Close Temple": the temple is already open, Hayoxi's medallion does not work any more
+        p = a[1290:1350, g.shape[1] // 2 - 175:g.shape[1] // 2 - 125].reshape(-1, 3).mean(0)
+        if any(m[0] == "M5" for m in b.medals) and not (p[0] > 30 and p[1] < 16 and p[0] - p[1] > 22):
+            b.vaults = {i: self._vault(g, spot(*uv(i))[0] + mid, spot(*uv(i))[1]) for i in range(N) if b.r[i] == "O"}
         b.held = self.held(g) if b.medals else 0
         # the map button right of the main button is there only inside a running temple
         strip = g[1304:1372, g.shape[1] // 2 + 300:g.shape[1] // 2 + 560].astype(np.uint8)
@@ -329,6 +349,7 @@ class Board:
         self.cards, self.medals, self.held, self.width = [], [], 0, 2560
         self.plus, self.slots, self.head = False, set(), None
         self.active = False                # inside a running temple: medallions with rooms do not work there
+        self.vaults = {}                   # cell: which vault lies there (read only when Hayoxi's medallion is here)
         self.no = set()                    # (cell, card, sides): places that the game did not light up
         self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
 
@@ -336,7 +357,7 @@ class Board:
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.no, b.active = self.no, self.active
+        b.no, b.active, b.vaults = self.no, self.active, self.vaults
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
@@ -776,7 +797,13 @@ def special(b, end, p):
     """Estazunti: on the Architect before the fight. The padlock: on the end of the road that we cannot lose."""
     out, n = [], len(b.cards)
     find = lambda kind: next((n + j for j, m in enumerate(b.medals) if m[0] == kind), None)
-    star, lock = find("M1"), find("M3")
+    star, lock, draw_ = find("M1"), find("M3"), find("M5")
+    if draw_ is not None and not b.active:                    # "can only be used on an inactive temple"
+        # the worst vault goes first, then the one closest to the entrance
+        poor = [(POOR.index(v), uv(i)[0], i) for i, v in b.vaults.items() if v in POOR]
+        if poor:
+            i = min(poor)[2]
+            out.append((draw_, i, f"na skarbiec {VAULTS[b.vaults[i]]}"))
     to_arch = p.goal is not None and p.goal[0] == "X"
     if star is not None and p.done and to_arch and not b.plus:
         out.append((star, p.goal[1], "na pole Architekta, przed walką"))
@@ -1174,6 +1201,9 @@ def draw(b, p, width, k, now=None):
         if b.held == 6:
             tip = "6 z 6 medalionów: następnego nie podniesiesz." + ("\n" + tip if tip else "")
         note = "\n".join(t for t in (note, tip) if t)
+    if not b.active and any(m[0] == "M5" for m in b.medals) and not any(b.medals[c - len(b.cards)][0] == "M5" for c, _, _ in p.use):
+        if b.vaults and all(v is not None for v in b.vaults.values()):
+            note = "\n".join(t for t in (note, "Hayoxi: skarbce masz dobre, nie losuj.") if t)
     if p.goal:                             # the name goes to the side with no card on it
         x, y = at(p.goal[1])
         busy = {i for _, i in p.steps + p.more + p.side + p.burn} | {i for i in range(N) if b.r[i]}
@@ -1448,6 +1478,7 @@ class Watcher:
                     if old.r[i] and b.r[i] in ROOMS:
                         q.r[i] = b.r[i]
                 q.held, q.slots, q.plus, q.head = b.held, b.slots, b.plus or old.plus, b.head
+                q.vaults = b.vaults
                 q.cards, q.medals, q.pick, q.greens, q.scores, q.width = b.cards, b.medals, b.pick, b.greens, b.scores, b.width
                 b = q
             elif bad > 2 or self.tries < 6:

@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.8.9, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.0, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -109,6 +109,9 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   z kłódką na koniec drogi, którego szkoda stracić, strzałka podnosi poziom pokoju.
 - Medalion Puhuarte (złota maska) losuje karty od nowa. Program każe najpierw położyć karty na drogę,
   a potem przelosować resztę. Kart od Architekta nie przelosuje.
+- Medalion Hayoxi (kółko ze strzałek) losuje od nowa skarbiec z konsoli Architekta. Program wskaże
+  najsłabszy: z tabletami albo z runami. Skarbce z walutą, unikatem i Lineage Support zostawia.
+  Działa tylko przed wejściem do świątyni.
 - Czerwony napis "W tym runie nie zrobisz Atziri, nie łącz klucza": z tymi kartami nie starczy na klucz
   i Atziri naraz. Droga połączona z kluczem zużyłaby go na darmo.
 - Medaliony z pokojami działają tylko przed wejściem, więc w uruchomionej świątyni program ich nie poleca.
@@ -171,7 +174,7 @@ USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
 - Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
   na pasku sesji zostanie zielony napis "Nowa wersja". Przy wyłączonym pasku pokaże się w tym
-  miejscu na 6 sekund.
+  miejscu na 6 sekund i będzie wracać co 30 minut, aż zaktualizujesz.
 - "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
 - "Strona programu" i "Pobierz nową wersję" w menu ikony: otwiera stronę programu.
 - Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny

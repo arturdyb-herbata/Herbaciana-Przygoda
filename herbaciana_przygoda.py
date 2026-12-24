@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.8.9"
+VERSION = "1.9.0"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1626,7 +1626,7 @@ class Overlay:
 
     def _found(self, tag):
         """A newer version waits: the bar at the top and the menu say so until you change it. Without the bar a small
-        label stands in its place for 6 seconds."""
+        label stands in its place for 6 seconds, and again every NEWS_MIN minutes."""
         self.news = tag
         self.draw_hud()
         if SET["enabled"] and not SET["show_hud"]:
@@ -2012,7 +2012,8 @@ class Overlay:
                     time.sleep(2)
 
     def watch_news(self):
-        """Is there a newer version on GitHub? Asked at the start and then every NEWS_MIN minutes; told once."""
+        """Is there a newer version on GitHub? Asked at the start and then every NEWS_MIN minutes. The bar
+        keeps the notice; without the bar the label goes away, so it comes back every time until you update."""
         told, first = None, True
         while True:
             tag = None
@@ -2029,10 +2030,11 @@ class Overlay:
                         break
                     time.sleep(.5)
                 self.q.put(("hello", tag))
-            elif tag and newer(tag, told or VERSION):
+            elif SET["news"] and newer(tag or told or VERSION, VERSION) and (
+                    newer(tag or VERSION, told or VERSION) or not SET["show_hud"]):
                 while self.covered:                # you would not see it now
                     time.sleep(3)
-                self.q.put(("news", tag))
+                self.q.put(("news", tag or told))
             if tag and newer(tag, told or VERSION):
                 told = tag
             first = False
