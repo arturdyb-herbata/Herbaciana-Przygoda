@@ -302,6 +302,10 @@ class Reader:
                 b.r[i] = "?"
         b.medals = self.medals(a, g)
         b.held = self.held(g) if b.medals else 0
+        # the map button right of the main button is there only inside a running temple
+        strip = g[1304:1372, g.shape[1] // 2 + 300:g.shape[1] // 2 + 560].astype(np.uint8)
+        b.active = "okno3" in self.window and strip.shape[0] == 68 and float(self.cv2.matchTemplate(
+            strip, self.window["okno3"].astype(np.uint8), self.cv2.TM_CCOEFF_NORMED).max()) > .75
         b.head = g[629:654, g.shape[1] - 98:g.shape[1] - 74], g[632:651, g.shape[1] - 73:g.shape[1] - 61]
         b.slots = {(x, y) for y in (732, 876, 1020) for x in (g.shape[1] - 225, g.shape[1] - 81)
                    if float(g[y - 22:y + 23, x - 22:x + 23].std()) > 5}
@@ -324,6 +328,7 @@ class Board:
         self.seen = set()
         self.cards, self.medals, self.held, self.width = [], [], 0, 2560
         self.plus, self.slots, self.head = False, set(), None
+        self.active = False                # inside a running temple: medallions with rooms do not work there
         self.no = set()                    # (cell, card, sides): places that the game did not light up
         self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
 
@@ -331,7 +336,7 @@ class Board:
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.no = self.no
+        b.no, b.active = self.no, self.active
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
@@ -522,7 +527,8 @@ class Need:
         if kd or bd:
             self.all = self.key + self.boss
         else:
-            self.all = min(s[i] + dk[i] + db[i] - 2 for i in range(N))
+            # one road that splits on the way, or two separate ones from different places of the road
+            self.all = min(min(s[i] + dk[i] + db[i] - 2 for i in range(N)), self.key + self.boss)
         self.all = min(self.all, 2 * FAR)
 
 
@@ -643,6 +649,7 @@ class Plan:
         self.use = []                      # medallions for a room that already lies: [(card number, cell, why)]
         self.burn = []                     # weak medallions to use now, so that new ones fit: [(card number, cell)]
         self.roll = None                   # number of the medallion that draws the cards again
+        self.wait = False                  # the key lies, but this run will not reach Atziri: do not join it
         self.bad = []                      # cells where a vault of the Architect would stand in the way
         self.reward = None                 # number of the key card in the console of the Architect
 
@@ -689,7 +696,7 @@ def _plan(b):
             want, later = (None, True), key
             closed = [i for i in range(N) if q.r[i] == "O" and not b.r[i]]
             title = "Budujemy drogę do Atziri"
-            note = "Klucza jeszcze nie ruszaj." + (f" Do Atziri zabraknie {cells_pl(cost)}." if cost else "")
+            note = "Droga połączona z kluczem zużyje go na darmo." + (f" Do Atziri zabraknie {cells_pl(cost)}." if cost else "")
             q0 = q
             steps, end = better(q, cards, steps, end, want, later, closed)
     elif arch is not None:
@@ -730,6 +737,8 @@ def _plan(b):
             note += f" Zabraknie do niego {cells_pl(n)}."
     p = Plan(title, steps, more, side, end, [i for i in range(len(cards)) if i not in used], goal, cost == 0, note)
     p.main, p.roll = main, roll
+    # with these cards the key would be used up for nothing: say it loudly
+    p.wait = key is not None and cost > 0 and key not in reach(end)
     p.use = special(b, end, p)
     if roll is None:
         p.burn, p.board = spare(b, end, steps, want, p.done, later, closed, p.use)
@@ -803,6 +812,8 @@ def spare(b, end, steps, want, done, later, closed, use):
         if t is not None:
             use.append((n + kinds.index("M2"), t, "na ten pokój, zwolni miejsce"))
             left -= 1
+    if b.active:
+        return out, end
     order = sorted((j for j, m in enumerate(kinds) if j not in used and m in NEEDS),
                    key=lambda j: WORTH.get(kinds[j], 6) - 4 * (kinds.count(kinds[j]) > 1))
     if not done and left > 5:              # best use: one that makes the road longer
@@ -837,6 +848,9 @@ def _ways(b, goal, boss):
 
 def plan(b):
     """The advice, with the Sacrifice Room card (it destroys a room at the end of a chain) when there is one."""
+    if b.active and any(m[0] in NEEDS for m in b.medals):
+        b = b.copy()                       # "can only be used on an inactive temple"
+        b.medals = [("?" if m[0] in NEEDS else m[0], *m[1:]) for m in b.medals]
     p = _plan(b)
     card = next((n for n, (c, _, _) in enumerate(b.cards) if c == "SR"), None)
     if p is None or card is None or p.reward is not None:
@@ -1093,11 +1107,15 @@ def draw(b, p, width, k, now=None):
             trail(p.main, BOSS)
     if p.goal:
         name, color = ("Klucz", w.GOLD) if p.goal[0] == "K" else ("Architekt", w.GOLD)
+        if p.wait:
+            name, color = "Klucz: nie łącz", (240, 86, 66)
         x, y = at(p.goal[1])
         place(w.frame(k, 140, 120, color), x, y)
     for i in p.bad:
         place(w.frame(k, 126, 108, (240, 86, 66)), *at(i))
     rows, gold, grey, red = [], (255, 207, 131), (132, 148, 170), (240, 86, 66)
+    if p.wait:
+        rows.append([("num", "!", red), ("W tym runie nie zrobisz Atziri", (255, 150, 130), "l"), ("nie łącz klucza", (255, 150, 130), "l")])
     if p.reward is not None:
         place(w.number(k, "1", True), (CARD_X + 124) * k, b.cards[p.reward][2] * k)
         rows.append([("num", "1", gold), ("Royal Access Chamber", w.CREAM, "l"),
@@ -1159,7 +1177,7 @@ def draw(b, p, width, k, now=None):
     if p.goal:                             # the name goes to the side with no card on it
         x, y = at(p.goal[1])
         busy = {i for _, i in p.steps + p.more + p.side + p.burn} | {i for i in range(N) if b.r[i]}
-        im = w.label([("text", name, w.GOLD)], w.GOLD, k, h=36)
+        im = w.label([("text", name, (255, 150, 130) if p.wait else w.GOLD)], color if p.wait else w.GOLD, k, h=36)
         low = any(NB[p.goal[1]][s] in busy for s in (1, 3))
         place(im, x, y + (-80 if low and not any(NB[p.goal[1]][s] in busy for s in (0, 2)) else 80) * k)
     im = w.panel(p.title, rows, k, note)

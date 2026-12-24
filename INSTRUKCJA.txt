@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.8.2, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.8.3, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -107,6 +107,9 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   z kłódką na koniec drogi, którego szkoda stracić, strzałka podnosi poziom pokoju.
 - Medalion Puhuarte (złota maska) losuje karty od nowa. Program każe najpierw położyć karty na drogę,
   a potem przelosować resztę. Kart od Architekta nie przelosuje.
+- Czerwony napis "W tym runie nie zrobisz Atziri, nie łącz klucza": z tymi kartami nie starczy na klucz
+  i Atziri naraz. Droga połączona z kluczem zużyłaby go na darmo.
+- Medaliony z pokojami działają tylko przed wejściem, więc w uruchomionej świątyni program ich nie poleca.
 - Gdy klucz już stoi, w konsoli Architekta czerwone ramki pokażą, gdzie skarbiec zasłoniłby drogę.
 - Przy 6/6 medalionach gra nie pozwala podnieść następnego. Program wskaże wtedy najsłabszy
   (szary numer, "zwolni miejsce na nowy"): najpierw taki, który przedłuży drogę, a jak się nie
