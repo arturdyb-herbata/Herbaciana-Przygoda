@@ -470,6 +470,31 @@ def panel(title, rows, k=1.0, note=None, best=None):
     return hard(im)
 
 
+def christmas_card(k=1.0):
+    """The tea bag dressed as Santa, with wishes."""
+    import random
+    W, H = round(520 * k), round(196 * k)
+    im = plate(W, H, GOLD_LINE, round(14 * k), 1.6)
+    r, snow = random.Random(5), Image.new("L", (W * SS, H * SS))
+    d = ImageDraw.Draw(snow)
+    for _ in range(80):
+        x, y, q = r.uniform(10, 510), r.uniform(10, 186), r.uniform(1.1, 2.6)
+        if x < 200 or not 32 < y < 164:            # no snow on the words
+            x, y, q = x * k * SS, y * k * SS, q * k * SS
+            d.ellipse((x - q, y - q, x + q, y + q), fill=r.randint(60, 150))
+    im.paste((235, 242, 255), (0, 0), snow.resize((W, H), Image.LANCZOS))
+    m = Image.open(os.path.join(ART, "mikolaj.png")).convert("RGBA")
+    h = round(170 * k)
+    m = m.resize((round(m.width * h / m.height), h), Image.LANCZOS)
+    im.alpha_composite(m, (round(18 * k), round(13 * k)))
+    x = round(214 * k)
+    write(im, x, 56 * k, "Wesołych Świąt!", "h", round(31 * k), GOLD)
+    rule(im, x, W - 24 * k, 88 * k, k)
+    write(im, x, 118 * k, "Samych Divine pod choinką", "b", round(20 * k), CREAM)
+    write(im, x, 150 * k, "życzy Herbaciana Przygoda", "r", round(19 * k), MUTED)
+    return hard(im)
+
+
 # ---------- rune menu ----------
 @functools.lru_cache(None)
 def _paper(n, seed):

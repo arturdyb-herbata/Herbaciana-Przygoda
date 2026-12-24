@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.8.5"
+VERSION = "1.8.6"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -81,6 +81,7 @@ DEFAULTS = {
     "news": True,           # powiadom o nowej wersji
     "ver": 2,               # wersja ustawień (nie zmieniaj)
     "avoid": ["Bloodletting"],  # runy do omijania (menu Shift+F7)
+    "wished": 0,            # rok ostatnich życzeń świątecznych (nie zmieniaj)
     "today_reset": "",      # od kiedy liczyć "Dziś" (ustawia reset licznika)
 }
 # ======================
@@ -1438,6 +1439,13 @@ def newer(a, b):
     return [int(x) for x in re.findall(r"\d+", a)] > [int(x) for x in re.findall(r"\d+", b)]
 
 
+def christmas(day):
+    """The year of the Christmas that lasts on this day (20 December to 6 January), or 0."""
+    if (day.month, day.day) >= (12, 20):
+        return day.year
+    return day.year - 1 if (day.month, day.day) <= (1, 6) else 0
+
+
 def windows_pl(n):
     """1 okno, 2 okna, 5 okien, 22 okna"""
     if n == 1:
@@ -1646,6 +1654,13 @@ class Overlay:
         x, y = (g[0] - VX + 30, g[1] - VY + 40) if g else (30 - VX, 40 - VY)
         self._clear("hello")
         self._label(x, y, parts, "hello", w.GOLD_LINE, k=k, h=42)
+        year = christmas(datetime.date.today())
+        if year and SET["wished"] != year:         # wishes: once, after the first start
+            try:
+                self._put(w.christmas_card(k), x, y + 32 * k, "hello")
+                SET.set("wished", year)
+            except Exception as e:
+                print("Życzenia:", repr(e))
         self.root.after(15000, lambda: self._clear("hello"))
         if late:
             self._found(tag)
