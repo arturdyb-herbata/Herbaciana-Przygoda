@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.8.4"
+VERSION = "1.8.5"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1472,6 +1472,7 @@ class Overlay:
         self.menu = None          # rune menu window
         self.temple_on = False    # the advice in the Temple is on screen
         self.news = None          # number of a newer version, when there is one
+        self.urgent = False       # the title of that release says "Ważna aktualizacja"
         self.icon = None          # icon next to the clock
         self.root.update_idletasks()
         self._make_click_through()
@@ -1612,7 +1613,8 @@ class Overlay:
         self.draw_hud()
         if SET["enabled"] and not SET["show_hud"]:
             w = wyglad
-            im = w.label([("bag",), ("new", f"Nowa wersja {tag}"), ("sep",), ("thin", f"masz {VERSION}", w.MUTED)], k=self._scale(), h=42)
+            parts, line = self._news_parts()
+            im = w.label([("bag",)] + parts + [("sep",), ("thin", f"masz {VERSION}", w.MUTED)], line, k=self._scale(), h=42)
             self._clear("news")
             self._put_bar(im, "news")
             self.root.after(6000, lambda: self._clear("news"))
@@ -1620,6 +1622,13 @@ class Overlay:
             self.icon.update_menu()
         except Exception:
             pass
+
+    def _news_parts(self):
+        """What the bar says about a newer version and the colour of its frame: red only for an important one."""
+        parts = [("new", f"Nowa wersja {self.news}")] if self.news else []
+        if parts and self.urgent:
+            return parts + [("text", "Ważna aktualizacja!", wyglad.URGENT)], wyglad.URGENT_LINE
+        return parts, wyglad.GOLD_LINE
 
     def say_hello(self, tag):
         """After the start: the price of Divine and the version. tag: newest version, or None when not known."""
@@ -1692,11 +1701,12 @@ class Overlay:
             return
         w, h, k = wyglad, self.history, self._scale()
         tc, td = h.today()
+        news, line = self._news_parts()
         im = w.label([("bag",), ("title", "Sesja", w.GOLD), ("thin", windows_pl(h.session_count), w.MUTED),
                       ("big", fmt(h.session_div), w.CREAM), ("icon", "divine"), ("sep",),
                       ("title", "Dziś", w.GOLD), ("thin", windows_pl(tc), w.MUTED),
                       ("big", fmt(td), w.CREAM), ("icon", "divine")]
-                     + ([("sep",), ("new", f"Nowa wersja {self.news}")] if self.news else []), k=k, h=42)
+                     + ([("sep",)] + news if news else []), line, k=k, h=42)
         self._put_bar(im, "hud")
 
     def _put_bar(self, im, tag):
@@ -1973,7 +1983,9 @@ class Overlay:
             tag = None
             try:
                 if SET["news"]:
-                    tag = self.prices._get(RELEASES)["tag_name"].lstrip("v")
+                    release = self.prices._get(RELEASES)
+                    tag = release["tag_name"].lstrip("v")
+                    self.urgent = "ważna aktualizacja" in (release.get("name") or "").lower()
             except Exception as e:
                 print("Nie sprawdziłem nowej wersji:", e)
             if first:
