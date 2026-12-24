@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.7.6"
+VERSION = "1.7.7"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1646,12 +1646,12 @@ class Overlay:
             one = self.prices.full(name)
             if one is None:
                 unknown += 1
-                im = w.stash_tag("?", None, s, False)
+                im = w.stash_tag("?", None, s)
             else:
                 ex = one * count
                 total += ex
                 kind, v = ("divine", ex / rate) if ex >= rate else ("exalt", ex)
-                im = w.stash_tag(fmt_stash(v), kind, s, ex >= 5 * rate)       # gold: worth a closer look
+                im = w.stash_tag(fmt_stash(v), kind, s)
             # stays inside the slot border: the border is how the program knows the slot is visible
             self._put(im, ox + (x + 7) * s, oy + (y + h - 7) * s - im.height, "stash")
         parts = [("bag",), ("title", skrzynia.TITLES[tab], w.GOLD), ("big", f"{total / rate:.1f}", w.CREAM), ("icon", "divine")]

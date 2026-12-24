@@ -24,7 +24,7 @@ NAMES = {"P": "Path", "G": "Guardhouse", "TB": "Transcendent Barracks", "LB": "L
          "C": "Commander's Chamber", "A": "Depot", "B": "Bronzeworks", "D": "Dynamo", "S": "Spymaster's Study",
          "Y": "Prosthetic Research", "F": "Surgeon's Ward", "W": "Workshop", "L": "Chamber of Souls",
          "T": "Thaumaturge's Laboratory", "CR": "Crimson Hall", "Z": "Altar of Sacrifice", "V": "Sealed Vault",
-         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "O": "medalion", "?": "nieznany pokój"}
+         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "O": "medalion", "?": "nieznany pokój"}
 ROOMS = ("G", "TB", "LB", "C", "A", "B", "D", "S", "Y", "F", "W", "L", "T", "CR", "Z", "V")
 
 
@@ -59,12 +59,15 @@ class Reader:
     def __init__(self):
         from PIL import Image
         import cv2
-        self.icons, self.window = [], {}
+        self.icons, self.window, self.plus = [], {}, None
         for f in sorted(os.listdir(ART)):
             a = np.asarray(Image.open(os.path.join(ART, f)).convert("RGB"))
             name = os.path.splitext(f)[0]
             if name.startswith("okno"):
                 self.window[name] = _gray(a)
+                continue
+            if name == "plus":             # the sign on the Architect when Estazunti's medallion lies on him
+                self.plus = _gray(a)
                 continue
             m = a.shape[0] // 2
             t = _gray(a)[m - self.ICON:m + self.ICON, m - self.ICON:m + self.ICON]
@@ -225,7 +228,7 @@ class Reader:
             for x in (a.shape[1] - 225, a.shape[1] - 81):
                 y = 732 + 144 * j
                 name, score = self._name(g, x, y)
-                if name in ROOMS + ("M1",) and score > .66:
+                if name in ROOMS + ("M1", "M2", "M3") and score > .66:
                     out.append((name, x, y))
         return out
 
@@ -233,7 +236,7 @@ class Reader:
         """How many medallions there are (0-6). Header "(6/6)": the first digit is the same picture as the last."""
         import cv2
         W = g.shape[1]
-        n = sum(float(g[y - 22:y + 23, x - 22:x + 23].std()) > 12 for y in (732, 876, 1020) for x in (W - 225, W - 81))
+        n = sum(float(g[y - 22:y + 23, x - 22:x + 23].std()) > 5 for y in (732, 876, 1020) for x in (W - 225, W - 81))
         last, first = g[632:651, W - 73:W - 61], g[629:654, W - 98:W - 74]
         if last.std() < 8:
             return 0                       # the panel is closed
@@ -299,6 +302,15 @@ class Reader:
                 b.r[i] = "?"
         b.medals = self.medals(a, g)
         b.held = self.held(g) if b.medals else 0
+        b.head = g[629:654, g.shape[1] - 98:g.shape[1] - 74], g[632:651, g.shape[1] - 73:g.shape[1] - 61]
+        b.slots = {(x, y) for y in (732, 876, 1020) for x in (g.shape[1] - 225, g.shape[1] - 81)
+                   if float(g[y - 22:y + 23, x - 22:x + 23].std()) > 5}
+        if "X" in b.r and self.plus is not None:                     # does Estazunti's medallion already lie on the Architect?
+            x, y = spot(*uv(b.r.index("X")))
+            x, y = round(x + mid) - 15, round(y) + 20
+            p = g[max(0, y - 13):y + 13, x - 13:x + 13].astype(np.float32)
+            b.plus = p.shape == (26, 26) and float(self.cv2.matchTemplate(
+                p, self.plus.astype(np.float32), self.cv2.TM_CCOEFF_NORMED).max()) > .7
         if any(c in ("K", "O") for c, _, _ in b.cards):      # the console of the Architect
             b.greens = [i for i in self.greens(a) if not b.r[i]] if b.pick is not None else []
         return b
@@ -311,13 +323,16 @@ class Board:
         self.fixed = [False] * N           # was there from the start (then "seen" decides what is joined)
         self.seen = set()
         self.cards, self.medals, self.held, self.width = [], [], 0, 2560
+        self.plus, self.slots, self.head = False, set(), None
+        self.no = set()                    # (cell, card, sides): places that the game did not light up
         self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
 
     def copy(self):
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.scores, b.width = self.scores, self.width
+        b.no = self.no
+        b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
 
@@ -408,7 +423,7 @@ def _commander(b, R, start, without):
 
 def fits(b, R, t, card, sides=0):
     """Would the game let you put this card on cell t?"""
-    if b.r[t]:
+    if b.r[t] or (t, card, sides) in b.no:
         return False
     at, touch = [], False
     for k in range(4):
@@ -436,7 +451,7 @@ def fits(b, R, t, card, sides=0):
     if card in ("G", "TB"):
         return not blocked("Y", ("G", "TB"), "P", "C", "A", "S")
     if card == "A":
-        return kinds & {"P", "B", "L"} or not any(b.r[j] in GARRISON and _near(b, j, ("A",), t) for j in at)
+        return kinds & {"P", "B", "L"} or not any(b.r[j] in GARRISON and _near(b, j, ("A", "Y"), t) for j in at)
     if card == "B":
         return not blocked("A", ("B",), "P", "W")
     if card == "S":
@@ -444,9 +459,8 @@ def fits(b, R, t, card, sides=0):
             return False
         return not any(j in R and b.r[j] in ("P", "G", "LB") and _commander(b, R, j, t) for j in at)
     if card == "Y":
-        if not kinds & {"P", "F"} and any(b.r[j] in ("G", "TB") and _near(b, j, ("Y",), t) for j in at):
-            return False
-        return not any(j in R and b.r[j] in ("P", "F", "G", "TB") and _commander(b, R, j, t) for j in at)
+        # not at a garrison that touches a Depot (green cells in the game: 3 of 3 such places stay dark)
+        return bool(kinds & {"P", "F"}) or not all(_near(b, j, ("Y", "A"), t) for j in at if b.r[j] in ("G", "TB"))
     if card == "W":
         return "P" in kinds or not any(b.r[j] == "B" and _near(b, j, ("W",), t) for j in at)
     if card == "L":
@@ -621,6 +635,7 @@ class Plan:
         self.title, self.steps, self.more, self.side, self.board, self.left = title, steps, more, side, board, left
         self.goal, self.done, self.note = goal, done, note
         self.cut = self.keep = None        # Sacrifice Room: (card, cell to destroy), or the card to leave alone
+        self.use = []                      # medallions for a room that already lies: [(card number, cell, why)]
         self.burn = []                     # weak medallions to use now, so that new ones fit: [(card number, cell)]
         self.reward = None                 # number of the key card in the console of the Architect
 
@@ -668,6 +683,7 @@ def _plan(b):
             closed = [i for i in range(N) if q.r[i] == "O" and not b.r[i]]
             title = "Budujemy drogę do Atziri"
             note = "Klucza jeszcze nie ruszaj." + (f" Do Atziri zabraknie {cells_pl(cost)}." if cost else "")
+            q0 = q
             steps, end = better(q, cards, steps, end, want, later, closed)
     elif arch is not None:
         cost, steps, end = search(b, cards, arch, False)
@@ -691,6 +707,7 @@ def _plan(b):
             if goal[0] == "X":
                 note = f"{note} {AFTER}" if note else AFTER
             later, closed = None, []
+    steps, end = short(b if later is None else q0, cards, steps, end, want)
     used = {c for c, _ in steps}
     main = end
     more, end = forward(end, cards, used, *want, later=later, closed=closed)
@@ -703,7 +720,8 @@ def _plan(b):
             note += f" Zabraknie do niego {cells_pl(n)}."
     p = Plan(title, steps, more, side, end, [i for i in range(len(cards)) if i not in used], goal, cost == 0, note)
     p.main = main
-    p.burn, p.board = spare(b, end, steps, want, p.done, later, closed)
+    p.use = special(b, end, p)
+    p.burn, p.board = spare(b, end, steps, want, p.done, later, closed, p.use)
     if cost and p.burn:                    # the medallion may have made the road longer
         q = Need(p.board, *want).all
         p.note = p.note.replace(cells_pl(cost), cells_pl(q)) if 0 < q < cost else p.note
@@ -714,17 +732,66 @@ def _plan(b):
 WORTH = {"A": 13.8, "G": 13.7, "T": 11.6, "Y": 9.7, "L": 9.4, "B": 8.8}
 
 
-def spare(b, end, steps, want, done, later, closed):
+def short(b, cards, steps, end, want):
+    """Without the cards that do not shorten the road: they go to the side, not to the main road."""
+    if len(steps) < 2:
+        return steps, end
+    cost, luck = Need(end, *want).all, None
+    for n in range(len(steps) - 1, -1, -1):
+        rest, q = steps[:n] + steps[n + 1:], b
+        for c, t in rest:
+            if c >= len(cards) or not fits(q, reach(q), t, *cards[c]):
+                break
+            q = put(q, t, *cards[c])
+        else:
+            if Need(q, *want).all > cost:
+                continue
+            luck = _luck(end, *want) if luck is None and cost else luck
+            if not cost or _luck(q, *want) >= luck - 1e-9:
+                steps, end = rest, q
+    return steps, end
+
+
+def special(b, end, p):
+    """Estazunti: on the Architect before the fight. The padlock: on the end of the road that we cannot lose."""
+    out, n = [], len(b.cards)
+    find = lambda kind: next((n + j for j, m in enumerate(b.medals) if m[0] == kind), None)
+    star, lock = find("M1"), find("M3")
+    to_arch = p.goal is not None and p.goal[0] == "X"
+    if star is not None and p.done and to_arch and not b.plus:
+        out.append((star, p.goal[1], "na pole Architekta, przed walką"))
+    if lock is not None and not (p.done and not to_arch):
+        want = (None, True) if p.done or not to_arch else (p.goal[1], False)
+        body = lambda q: {i for i in reach(q) if q.r[i] not in ("X", "K")}      # the Architect goes away anyway
+        R, n0, best = body(end), Need(end, *want).all, (0, 0, None)
+        for t in R:
+            if t == 4 or end.r[t] in ("K", "X", "O", "?"):
+                continue
+            q = end.copy()
+            q.r[t], q.m[t] = "", 0
+            if len(body(q)) == len(R) - 1:                    # only an end can disappear
+                best = max(best, (Need(q, *want).all - n0, uv(t)[0], t))
+        if best[0] > 0:
+            out.append((lock, best[2], "ochroni koniec drogi"))
+    return out
+
+
+def spare(b, end, steps, want, done, later, closed, use):
     """With 6 medallions the next one cannot be picked up. Lay the weakest ones as extra rooms: leave one free place,
     and two when the run reaches its goal (then the road does not need them, and bosses drop new ones)."""
     n = len(b.cards)
-    left = b.held - sum(c >= n for c, _ in steps)
-    if done and later is None and want[0] is not None and not want[1] and any(m[0] == "M1" for m in b.medals):
-        left -= 1                          # Estazunti goes now anyway
+    left = b.held - sum(c >= n for c, _ in steps) - len(use)
     if left <= (4 if done else 5):
         return [], end
     out, used = [], {c - n for c, _ in steps}
     kinds = [m[0] for m in b.medals]
+    if "M2" in kinds:                      # one level more does not help the road: this one goes first
+        R, busy = reach(end), {i for _, i, _ in use}
+        t = next((i for kind in ("V", "T", "B", "A", "C", "Y", "G", "L", "S", "F", "W") for i in sorted(R)
+                  if end.r[i] == kind and b.r[i] and i not in busy), None)
+        if t is not None:
+            use.append((n + kinds.index("M2"), t, "na ten pokój, zwolni miejsce"))
+            left -= 1
     order = sorted((j for j, m in enumerate(kinds) if j not in used and m in NEEDS),
                    key=lambda j: WORTH.get(kinds[j], 6) - 4 * (kinds.count(kinds[j]) > 1))
     if not done and left > 5:              # best use: one that makes the road longer
@@ -1041,16 +1108,21 @@ def draw(b, p, width, k, off=0):
     if len(p.side) > 1:
         first = n - len(p.burn) - len(p.side) + 1
         rows.insert(len(rows) - len(p.burn), [("num", "+", (132, 148, 170)), (f"Karty {first}–{first + len(p.side) - 1}", w.MUTED, "l"), ("z boku, na osłonę", w.MUTED, "l")])
+    for c, i, what in p.use:
+        n += 1
+        gold, (kind, x, y) = (255, 207, 131), b.medals[c - len(b.cards)]
+        x = width - (b.width - x) * k
+        place(w.frame(k, 132, 113, gold), x, y * k)
+        place(w.number(k, str(n), True), x - 58 * k, (y - 52) * k)
+        x, y = at(i)
+        place(w.frame(k, 140, 120, gold), x, y)
+        place(w.number(k, str(n), True), x - 48 * k, y - 40 * k)
+        rows.append([("num", str(n), gold), ("Medalion " + NAMES[kind], w.CREAM, "l"), (what, w.GOLD, "l")])
     if p.keep is not None:
         rows.append([("num", "–", (132, 148, 170)), ("Sacrifice Room", w.MUTED, "l"), ("nie używaj, nie skróci drogi", w.MUTED, "l")])
     note = p.note
     if b.medals and p.reward is None and not any(c >= len(b.cards) for c, _ in p.steps):
-        star = next((m for m in b.medals if m[0] == "M1"), None)
-        if star and p.done and p.goal and p.goal[0] == "X":
-            place(w.frame(k, 132, 113, (255, 207, 131)), width - (b.width - star[1]) * k, star[2] * k)
-            tip = "Teraz użyj medalionu Estazunti: dodatkowa karta od Architekta."
-        else:
-            tip = ("Resztę medalionów zostaw na później." if p.burn else "Medaliony zostaw na później.") if not p.done else None
+        tip = None if p.done else "Resztę medalionów zostaw na później." if p.burn or p.use else "Medaliony zostaw na później."
         if b.held == 6:
             tip = "6 z 6 medalionów: następnego nie podniesiesz." + ("\n" + tip if tip else "")
         note = "\n".join(t for t in (note, tip) if t)
@@ -1082,6 +1154,7 @@ class Watcher:
         self.sig = self.wait = self.board = self.last = self.skip = None
         self.tries = 0
         self.away = False                  # the advice is hidden for now
+        self.no, self.good, self.doubt = set(), set(), None    # what the green cells of the game told us
 
     def _signature(self, cut):
         """Small pictures of all places where a card or a medallion can lie."""
@@ -1142,6 +1215,9 @@ class Watcher:
                 return None
         if same:
             self.wait = None
+            if self.last and (self.doubt or not self.away) and self._check(grab, width):
+                self.away = True           # our own drawing may cover the light: look at the clean board
+                return "hide"
             if self.away and self.last:    # the tooltip is gone and nothing changed: the same advice again
                 self.away = False
                 return "again"
@@ -1151,6 +1227,78 @@ class Watcher:
             return "read"                  # the cards stopped moving
         self.wait = now
         return "hide" if self.sig is not None else None
+
+    def _check(self, grab, width):
+        """You clicked a card or a medallion: does the game light up the place from our advice? When not, count the
+        advice again without that place. Returns True when it has to be checked without our drawing."""
+        b, p = self.last
+        if p is None or p.reward is not None:
+            return False
+        plan_ = dict(p.steps + p.more + p.side + p.burn)
+        allc, mid = b.cards + b.medals, width // 2
+        R = reach(b)
+        for c, i in plan_.items():
+            kind, m = (allc[c][0], allc[c][1]) if c < len(b.cards) else (allc[c][0], 0)
+            what = i, kind, m
+            if what in self.good or not fits(b, R, i, kind, m):
+                continue                   # already seen, or it needs another card first
+            if c < len(b.cards):           # beside our own gold frames: the lit plate left of the card
+                a = grab(225, allc[c][2] - 40, 60, 80).astype(np.float32)
+                on = a[..., 0].mean() - a[..., 2].mean() > 4.8
+            else:                          # the chosen medallion has a gold background: its upper right corner
+                a = grab(allc[c][1] - b.width + width + 44, allc[c][2] - 56, 10, 10).astype(np.float32)
+                on = a[..., 0].mean() - a[..., 2].mean() > 20
+            if not on:
+                continue
+            a = grab(mid - 640, 130, 1280, 1140)
+            green = {t for t in range(N) if not b.r[t] and self._green(a, t)}
+            if i in green:
+                self.good.add(what)
+                self.doubt = None
+            elif len(green) >= 2 and len(green & {t for t in range(N) if fits(b, R, t, kind, m)}) >= .6 * len(green):
+                if self.doubt != what:
+                    self.doubt = what
+                    return True
+                self.doubt = None
+                self.no.add(what)
+                b.no = self.no
+                print("Temple: gra nie pozwala na", NAMES[kind], uv(i))
+                q = plan(b)
+                self.last = (b, q) if q else self.last
+            return False
+        self.doubt = None
+        return False
+
+    @staticmethod
+    def _green(a, t):
+        """Green light at the corners of cell t; a: the board, cut 640 left of the middle and 130 from the top."""
+        x, y = spot(*uv(t))
+        n = 0
+        for sx, sy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+            px, py = int(round(x + 640 + sx * 29)), int(round(y - 130 + sy * 24))
+            p = a[py - 3:py + 4, px - 3:px + 4].reshape(-1, 3).mean(0)
+            n += p[1] > p[0] + 1 and p[1] - p[2] > 9
+        return n >= 3
+
+    @staticmethod
+    def _moved(old, b):
+        """The medallions after one is gone: the others move up, the right column first, then the left one."""
+        W = old.width
+        order = [(x, y) for x in (W - 81, W - 225) for y in (732, 876, 1020)]
+        was, now = ({(x, y): m for m, x, y in q.medals} for q in (old, b))
+        row = [was.get(p) for p in order if p in old.slots]
+        best = max(range(len(row)), key=lambda n: sum((1 if m == now[p] else -1) for p, m in zip(order, row[:n] + row[n + 1:]) if p in now))
+        return [(m, *p) for p, m in zip(order, row[:best] + row[best + 1:]) if m]
+
+    @staticmethod
+    def _fewer(old, b):
+        """Header "(5/6)": another first digit and the same last one? A description over the panel changes both."""
+        import cv2
+        if old.head is None or b.head is None:
+            return False
+        first, last = (float(cv2.matchTemplate(p, q, cv2.TM_CCOEFF_NORMED).max()) if min(p.std(), q.std()) > 8 else 0
+                       for p, q in zip(old.head, b.head))
+        return first < .9 < last
 
     def read(self, rgb):
         """Clean picture of the game, 1440 high. Returns (board, plan) or None."""
@@ -1164,11 +1312,19 @@ class Watcher:
             gone = [i for i in range(N) if old.r[i] and not b.r[i]]
             cards = len(old.cards) - len(b.cards)
             medals = len(old.medals) - len(b.medals)
+            laid = not cards and not new and len(old.slots - b.slots) == 1 and self._fewer(old, b)
             burnt = sum(c[0] == "SR" for c in old.cards) - sum(c[0] == "SR" for c in b.cards)
-            if not cards and not new:
+            if laid:
+                q = old.copy()             # a medallion laid on a room that already stands
+                q.medals, q.held, q.slots = self._moved(old, b), b.held, b.slots
+                q.plus, q.head = b.plus or old.plus, b.head
+                b, bad = q, 0
+            elif not cards and not new:
                 self.away = False
                 return self.last           # nothing was laid: the same advice, whatever lies over the board
-            if burnt == 1 and cards == 1:
+            if laid:
+                pass
+            elif burnt == 1 and cards == 1:
                 if bad > 2 or len(gone) != 1:
                     if self.tries < 6 or bad > 2:
                         return None
@@ -1180,7 +1336,7 @@ class Watcher:
                 for i in range(N):         # a room can change next to a new one
                     if old.r[i] and b.r[i] in ROOMS:
                         q.r[i] = b.r[i]
-                q.held = b.held
+                q.held, q.slots, q.plus, q.head = b.held, b.slots, b.plus or old.plus, b.head
                 q.cards, q.medals, q.pick, q.greens, q.scores, q.width = b.cards, b.medals, b.pick, b.greens, b.scores, b.width
                 b = q
             elif bad > 2 or self.tries < 6:
@@ -1198,9 +1354,11 @@ class Watcher:
                 b.r, b.m, b.medals, b.pick, b.greens, [c[:2] for c in b.cards]):
             self.last = b, self.last[1]    # nothing changed: the same advice, not a new one
             return self.last
+        b.no = self.no
+        self.good, self.doubt = set(), None
         p = plan(b)
         self._save(rgb, b, p)
-        self.last = (b, p) if p and (p.steps or p.more or p.side or p.burn or b.cards) else None
+        self.last = (b, p) if p and (p.steps or p.more or p.side or p.burn or p.use or b.cards) else None
         return self.last
 
     def _save(self, rgb, b, p):

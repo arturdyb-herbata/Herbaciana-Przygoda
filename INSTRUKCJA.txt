@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.7.6, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.7.7, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -99,15 +99,16 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   do klucza jak najbliżej. Wtedy klucza nie ruszaj.
 - Sacrifice Room niszczy pokój na końcu łańcucha. Program pokaże czerwone pole, gdy usunięcie
   czegoś przybliża do celu, albo napisze, żeby jej nie używać.
-- Medaliony: gdy któryś domyka drogę, dostanie numer. Estazunti program każe użyć dopiero
-  w runie, w którym dochodzisz do Architekta. W innym razie napisze, żeby je zostawić.
+- Medaliony: gdy któryś domyka drogę, dostanie numer. Trzy działają na pokój, który już stoi:
+  Estazunti (dodatkowa karta od Architekta) kładziesz na pole Architekta PRZED walką z nim,
+  z kłódką na koniec drogi, którego szkoda stracić, strzałka podnosi poziom pokoju.
 - Przy 6/6 medalionach gra nie pozwala podnieść następnego. Program wskaże wtedy najsłabszy
   (szary numer, "zwolni miejsce na nowy"): najpierw taki, który przedłuży drogę, a jak się nie
   da, to z boku. Mocniejsze zostawia na moment, gdy domkną drogę do Architekta albo klucza.
 - W samej świątyni możesz usunąć słaby medalion i podnieść lepszy z ziemi.
 - Dymek z opisem karty może zasłonić planszę, podpowiedź zostaje na ekranie.
-- Zanim użyjesz medalionu, zaznacz go i sprawdź, czy wskazane pole świeci na zielono.
-  Jeśli nie świeci, nie stawiaj i wyślij mi ostatni obrazek z folderu "temple_zapis".
+- Kliknij kartę albo medalion: program porówna swoje pole z zielonymi polami gry. Gdy gra tam
+  nie pozwala, sam policzy podpowiedź od nowa (na moment zniknie, żeby zobaczyć czystą planszę).
 - W folderze "temple_zapis" zostaje 60 ostatnich plansz (obrazek i odczyt). Przydają się do
   poprawiania podpowiedzi, wysyłasz je tylko sam.
 - Wyłączanie: menu ikony -> "Podpowiedzi w Temple".
@@ -128,7 +129,7 @@ CENY W SKRZYNI
 --------------
 - Otwórz skrzynię: na każdym polu, w lewym dolnym rogu, widać wartość CAŁEGO stosu
   (ilość x cena z poe.ninja, 100%, bez procentu "Cena sprzedażowa").
-  Ikona mówi, czy to Exalted, czy Divine. Złota metka = stos wart 5 Div lub więcej.
+  Ikona mówi, czy to Exalted, czy Divine. Żółta metka = stos wart 1 Div lub więcej.
   Pod skrzynią jest suma całej zakładki.
 - Działa w zakładkach specjalnych: Currency, Delirium, Esencje, Fragmenty, Runy
   i Augmenty (wszystkie 5 stron), Expedition, Katalizatory (Breach), Abyss, Ritual.

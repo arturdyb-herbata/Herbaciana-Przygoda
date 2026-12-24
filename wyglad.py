@@ -369,21 +369,21 @@ def rates_box(rates, W, k=1.0):
     return hard(im)
 
 
-def stash_tag(text, kind, k, big):
-    """Small price in a stash slot: kind divine/exalt; big = worth a closer look (gold)."""
-    px, ic = max(12, round(17 * k)), max(10, round(15 * k))
+def stash_tag(text, kind, k):
+    """Small price in a stash slot: divine on gold, exalt on navy blue; no frame, no light."""
+    fam, px, ic = "b" if kind == "divine" else "r", max(12, round(17 * k)), max(10, round(15 * k))
     h = max(14, round(19 * k))
-    w = round(width(text, "b", px)) + (ic + round(2 * k) if kind else 0) + round(6 * k)
-    if big:
-        im = plate(w, h, (255, 240, 200), round(5 * k), .8, None, (255, 222, 150), (240, 190, 100))
-        col = (30, 18, 4)
-    else:
-        im = plate(w, h, (74, 88, 108), round(5 * k), .8, None, (30, 40, 55), (14, 19, 28))
-        col = (255, 214, 122) if kind == "divine" else CREAM if kind else MUTED
-    e = write(im, round(3.5 * k), h / 2, text, "b", px, col)
+    w = round(width(text, fam, px)) + (ic + round(3 * k) if kind else 0) + round(8 * k)
+    bg = (242, 200, 112) if kind == "divine" else (44, 54, 70)
+    shape = Image.new("L", (w * SS, h * SS))
+    ImageDraw.Draw(shape).rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), 2.6 * k * SS, fill=255)
+    im = Image.new("RGBA", (w, h), bg + (255,))
+    e = write(im, round(4 * k), h / 2, text, fam, px,
+              (26, 16, 4) if kind == "divine" else (250, 246, 236) if kind else (200, 196, 188))
     if kind:
-        im.alpha_composite(icon(kind, ic), (min(w - ic - 2, round(e + 1 * k)), round((h - ic) / 2)))
-    return hard(im)
+        im.alpha_composite(icon(kind, ic), (min(w - ic - 2, round(e + 2 * k)), round((h - ic) / 2)))
+    im.putalpha(shape.resize((w, h), Image.LANCZOS).point(lambda v: 255 if v >= 110 else 0))
+    return im
 
 
 def charm_tag(n, k):
