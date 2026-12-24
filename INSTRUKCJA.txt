@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.7, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.7.1, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -90,6 +90,10 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   w jednym runie. Jeśli klucza nie ma, prowadzi do Architekta.
 - Po każdej postawionej karcie liczy od nowa. Najedź myszką poza planszę: dymek z opisem
   pokoju zasłania pola i program wtedy czeka.
+- Po walce z Architektem otwórz jego konsolę. Program każe najpierw kliknąć kartę klucza
+  (Royal Access Chamber), a potem pokaże, na którym zielonym polu ją położyć.
+- Gdy zabraknie kart na klucz, buduje samą drogę do Atziri tak, żeby w następnym runie było
+  do klucza jak najbliżej. Wtedy klucza nie ruszaj.
 - Zanim użyjesz medalionu, zaznacz go i sprawdź, czy wskazane pole świeci na zielono.
   Jeśli nie świeci, nie stawiaj i wyślij mi ostatni obrazek z folderu "temple_zapis".
 - W folderze "temple_zapis" zostaje 60 ostatnich plansz (obrazek i odczyt). Przydają się do
