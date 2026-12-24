@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.8.7, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.8.9, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:

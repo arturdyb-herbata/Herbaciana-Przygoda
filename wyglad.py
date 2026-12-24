@@ -491,7 +491,7 @@ def christmas_card(k=1.0):
     write(im, x, 56 * k, "Wesołych Świąt!", "h", round(31 * k), GOLD)
     rule(im, x, W - 24 * k, 88 * k, k)
     write(im, x, 118 * k, "Samych Divine pod choinką", "b", round(20 * k), CREAM)
-    write(im, x, 150 * k, "życzy Herbaciana Przygoda", "r", round(19 * k), MUTED)
+    write(im, x, 150 * k, "życzy Herbatka", "r", round(19 * k), MUTED)
     return hard(im)
 
 

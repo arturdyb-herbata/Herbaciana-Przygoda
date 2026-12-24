@@ -1271,7 +1271,8 @@ class Watcher:
             if not self.away and self.last:
                 self._learn(grab, width)
                 now = self._clicked(grab, width)
-                if now is not None and now != self.now:
+                # nothing chosen any more: back to step 1 (medallions: our own frame lies on the measured place)
+                if now != self.now and (now is not None or self.now < len(self.last[0].cards)):
                     self.now = now
                     return "again"         # he took another card: the arrow goes from that one
             if self.away and self.last:    # the tooltip is gone and nothing changed: the same advice again
@@ -1289,7 +1290,8 @@ class Watcher:
         """Is this card or medallion chosen in the game?"""
         if c < len(b.cards):               # beside our own gold frames: the lit plate left of the card
             a = grab(225, b.cards[c][2] - 40, 60, 80).astype(np.float32)
-            return a[..., 0].mean() - a[..., 2].mean() > 4.8
+            # median, not mean: a name in two lines (Commander's Chamber) reaches here with its gold letters
+            return float(np.median(a[..., 0] - a[..., 2])) > 1.5
         m = b.medals[c - len(b.cards)]     # the chosen medallion has a gold background: its upper right corner
         a = grab(m[1] - b.width + width + 44, m[2] - 56, 10, 10).astype(np.float32)
         return a[..., 0].mean() - a[..., 2].mean() > 20

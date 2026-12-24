@@ -40,7 +40,7 @@ import skrzynia
 import swiatynia
 import wyglad
 
-VERSION = "1.8.7"
+VERSION = "1.8.9"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -81,7 +81,6 @@ DEFAULTS = {
     "news": True,           # powiadom o nowej wersji
     "ver": 2,               # wersja ustawień (nie zmieniaj)
     "avoid": ["Bloodletting"],  # runy do omijania (menu Shift+F7)
-    "wished": 0,            # rok ostatnich życzeń świątecznych (nie zmieniaj)
     "today_reset": "",      # od kiedy liczyć "Dziś" (ustawia reset licznika)
 }
 # ======================
@@ -1671,7 +1670,7 @@ class Overlay:
         self.wishes()
 
     def wishes(self):
-        """Christmas: a short tune after every start, the card with wishes once. Both wait for the game."""
+        """Christmas: a short tune and a card with wishes after every start. Both wait for the game."""
         year = christmas(datetime.date.today())
         if not year:
             return
@@ -1680,14 +1679,11 @@ class Overlay:
             self.root.after(3000, self.wishes)
             return
         play_tune()
-        mark = year * 10 + 1                       # + 1: the second picture, with Divine in the sack
-        if SET["wished"] != mark:
-            try:
-                self._put(wyglad.christmas_card(k), g[0] - VX + 30, g[1] - VY + 40 + 32 * k, "wishes")
-                SET.set("wished", mark)
-                self.root.after(15000, lambda: self._clear("wishes"))
-            except Exception as e:
-                print("Życzenia:", repr(e))
+        try:
+            self._put(wyglad.christmas_card(k), g[0] - VX + 30, g[1] - VY + 40 + 32 * k, "wishes")
+            self.root.after(15000, lambda: self._clear("wishes"))
+        except Exception as e:
+            print("Życzenia:", repr(e))
 
     def draw_temple(self, pictures, done):
         """pictures: [(image, x, y)] on the desktop; done: event for the thread that waits for a clean screen."""
