@@ -128,12 +128,14 @@ class Reader:
         return len(p) == 3 and p[0] - p[2] > 14 and p[0] > p[1] > p[2]
 
     @staticmethod
-    def _ghost(a, x, y):
+    def _ghost(a, x, y, blue=False):
+        """A green outline: the light of the game or the preview of a card. The cell under the mouse has a blue one
+        (green and blue almost equal), and what lies there lies there really."""
         n = 0
         for du, dv in STEP:
             px, py = int(round(x + CELL[0] * (du + dv) * .455)), int(round(y - CELL[1] * (du - dv) * .455))
             p = a[py - 2:py + 3, px - 2:px + 3].reshape(-1, 3).mean(0)
-            n += p[1] > p[0] + 4 and p[1] > 30
+            n += p[1] > p[0] + 4 and p[1] > 30 and (p[1] - p[2] < 8) == blue
         return n >= 3
 
     def greens(self, a):
@@ -292,16 +294,22 @@ class Reader:
             plain = self._plain(g, x, y) or self._power(a, x, y)
             if n < 3 and not (plain and self._floor(a, x, y) and self._floor(a, x, y - 8)):
                 continue
-            if self._ghost(a, x, y):
-                continue                   # only the preview of a card under the mouse
             m = self._sides(a, x, y)
+            if self._ghost(a, x, y):
+                # only the preview of a card under the mouse. Whatever the colour: without a chosen card there is no
+                # preview, and a room card never shows a path (nor a path card a room)
+                own = b.cards[b.pick][0] if b.pick is not None else ""
+                if own and (own == "P") == bool(plain and m) or own == "?":
+                    continue
             if plain and m:
                 b.r[i], b.m[i] = "P", m
             else:
                 name, score = self._name(g, x, y)
                 if name != "?" or score > .4:                # less: a description lies there, not a room
                     b.r[i], b.scores[i] = name, score
-        # what is really joined: brown floor on the border between two cells
+        # what is really joined: brown floor on the border between two cells; the blue outline of the cell under the
+        # mouse runs along that border, so look on both sides of it
+        over = {i for i in range(N) if b.r[i] and self._ghost(a, spot(*uv(i))[0] + mid, spot(*uv(i))[1], True)}
         for i in range(N):
             if b.r[i]:
                 for k in (0, 3):
@@ -309,6 +317,7 @@ class Reader:
                     if j >= 0 and b.r[j]:
                         (x, y), (x2, y2) = spot(*uv(i)), spot(*uv(j))
                         if self._lane(a, x + mid, y, *STEP[k], .5, i in lit or j in lit) or (
+                                (i in over or j in over) and all(self._lane(a, x + mid, y, *STEP[k], q) for q in (.36, .64))) or (
                                 (i in lit or j in lit) and faces(b, i, k) and (b.r[i] == "P" or b.r[j] == "P")):
                             b.seen.add((i, j))
                             b.seen.add((j, i))
