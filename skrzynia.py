@@ -18,6 +18,7 @@ W, H = 885, 1015 + FOLDER  # the stash panel at game height 1440 (it always sits
 TITLES = {"currency": "Currency", "delirium": "Delirium", "essence": "Esencje", "fragments": "Fragmenty", "runes": "Runy 1", "cores": "Runy 2", "expedition": "Expedition", "breach": "Katalizatory", "abyss": "Abyss", "souls": "Soul Cores", "idols": "Idole", "idols6": "Idole", "eyes": "Augmenty", "ritual": "Ritual"}
 # the second row of idols has six places, or seven once the game shows one more: the same tab in two layouts
 TWINS = {"idols": "idols6", "idols6": "idols"}
+TWINS_ONE = {"idols6": "idols"}
 # tab: [item name, x, y, width, height]; "*" = free slot, any item can lie there (recognised by its icon)
 LAYOUTS = {
     "currency": [
@@ -330,6 +331,8 @@ def to_number(text):
     return float(text[:-1]) * 1000 if text.endswith("K") else float(text or 0)
 
 
+OWN = {t: {s[0] for s in slots if s[0] != "*"} for t, slots in LAYOUTS.items()}    # items with their own slot
+OWN["idols"] = OWN["idols"] | OWN["idols6"]
 PLATE = 290, 80, 90, 26     # a piece of the golden plate with the title: the same in every tab
 
 
@@ -545,6 +548,7 @@ class Stash:
         self.cache = {}                 # corner picture of a slot -> count
         self.free = {}                  # free slot -> (picture, item)
         self.checked = {}               # tab -> was it confirmed by icons
+        self.full = None                # what is known for sure after look(): (tab, {name: count}, all free slots read)
 
     def look(self, img):
         """img: BGR picture of the panel (W x H). Returns (tab, items, wait).
@@ -552,6 +556,7 @@ class Stash:
         own price must be taken off it before it can be recognised."""
         import cv2
         gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+        self.full = None
         for low in (self.low, FOLDER - self.low):
             tab, seen = self.tabs.find(gray[low:], self.last if low == self.low else None)
             if tab:
@@ -567,10 +572,12 @@ class Stash:
             return None, [], False
         img = img[low:]
         items, wait = [], False
+        full, hidden, free_known = {}, set(), True
         for i, (slot, ok) in enumerate(zip(LAYOUTS[tab], seen)):
-            if not ok:
-                continue
             n, x, y, w, h = slot
+            if not ok:                          # under a tooltip or another window: not empty, only unknown
+                hidden.add(n)
+                continue
             corner = img[y + 4:y + 32, x + 4:x + 66]
             old = self.cache.get(i)
             if old is not None and np.abs(corner.astype(np.int16) - old[0]).max() < 12:
@@ -580,6 +587,8 @@ class Stash:
                 self.cache[i] = (corner.astype(np.int16), text)
             if not text:
                 self.free.pop(i, None)
+                if n != "*":
+                    full.setdefault(n, 0.0)
                 continue
             if n == "*":
                 cell = img[y:y + h, x:x + w]
@@ -591,12 +600,19 @@ class Stash:
                         wait = True
                         continue
                     if not self.icons.img:
+                        free_known = False
                         continue                # pictures still downloading
                     f = self.free[i] = (top, self.icons.name(cell))
                 n = f[1]
             items.append((n, to_number(text), slot))
+            if n is None:
+                free_known = False
+            else:
+                full[n] = full.get(n, 0.0) + to_number(text)
         if not self._right_tab(tab, img, items):
             return None, [], False
+        if not wait and self.icons.img:
+            self.full = (TWINS_ONE.get(tab, tab), {n: c for n, c in full.items() if n not in hidden}, free_known and "*" not in hidden)
         return tab, [(n, c, [s[0], s[1], s[2] + low, *s[3:]]) for n, c, s in items], wait
 
     def _right_tab(self, tab, img, items):

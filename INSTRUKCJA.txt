@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.5, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.6, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -34,6 +34,7 @@ UŻYWANIE
     SHIFT+F7 = wybór run do omijania
     SHIFT+F8 = okno ustawień
     ALT+F7   = ranking 5 najlepszych nagród (na 12 sekund)
+    ALT+F8   = skąd się wziął zarobek i licznik Expedition (na 12 sekund)
 - Ikona herbacianego ludka przy zegarku Windows (może być schowana pod strzałką ^):
   zwykły klik = okno ustawień, prawy przycisk = menu z rankingiem, historią i "Zakończ".
 
@@ -49,13 +50,33 @@ CO POKAZUJE ETYKIETA PRZY NAGRODZIE
 Na górze: kursy Divine→Exalt, Chaos→Exalt, Divine→Chaos (pełna cena rynkowa).
 
 
-LICZNIK SESJI I HISTORIA
-------------------------
-- Pasek na górze ekranu: ile okien i ile Divine w tej sesji oraz dzisiaj.
-  Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
+ZAROBEK (PASEK NA GÓRZE EKRANU)
+-------------------------------
+- Pasek pokazuje, ile zarobiłeś w tej sesji, ile wychodzi na godzinę i jak długo grasz.
+- Zarobek to różnica w skrzyni: ile rzeczy przybyło od początku sesji, licząc po cenach
+  z poe.ninja. Towar liczy się od razu, nawet jeśli go jeszcze nie sprzedałeś.
+  Same zmiany cen nie zmieniają zarobku.
+- Program zna tylko zakładki, które otworzysz. Na początku grania przeklikaj te, do których
+  odkładasz łup, a po odłożeniu łupu zajrzyj do nich znowu.
+- Liczą się zakładki specjalne (te same, na których widać ceny). Zwykłych zakładek,
+  unikatów, rare i waystone'ów program nie liczy. Gdy je sprzedasz, pieniądze pokażą się
+  osobno jako "Sprzedane później" i nie zawyżają zarobku na godzinę.
+- Zakupy i rzeczy wystawione na sprzedaż (od 0,5 Divine) nie odejmują się od zarobku.
+  To, co jest łupem, a co sprzedażą, program zgaduje, więc czasem może się pomylić.
+- "pauza": stoisz w kryjówce albo mieście dłużej niż 5 minut albo masz AFK. Czas wtedy nie leci.
+- "odłóż łup do skrzyni": od pół godziny grania program nie widział skrzyni.
+- Nowa sesja zaczyna się po przerwie dłuższej niż godzina. Zwykły restart programu
+  albo aktualizacja nic nie kasuje. Ręcznie: menu ikony -> "Reset licznika" -> "Wyzeruj zarobek".
+- Czas i pauzę program bierze z dziennika gry (logs/Client.txt). Czyta z niego tylko nazwy
+  lokacji, AFK i kwestie handlarza. Rozmowy pomija i niczego nie wysyła.
+- W ustawieniach: pasek pełny albo krótki, z lewej, na środku albo z prawej. Można go też wyłączyć.
+
+LICZNIK EXPEDITION I HISTORIA
+-----------------------------
+- Po kliknięciu nagrody pod paskiem na 6 sekund pojawia się licznik: ile okien i ile Divine
+  w tej sesji oraz dzisiaj. Sam go wywołasz przez ALT+F8.
+- Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
   i je zamkniesz, nic się nie dolicza.
-  Wyłączysz go w ustawieniach ("Pasek sesji"), a "Miejsce paska sesji"
-  przesuwa go na lewo, środek albo prawo.
 - Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
   cała historia i ranking; przy czyszczeniu historii zostaje kopia pliku).
 - Każde okno zapisuje się do historia.csv (otwórz z menu ikony, otwiera się w Excelu).
@@ -173,7 +194,7 @@ USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
   Zamyka je Esc, SHIFT+F8 albo "Zamknij".
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
 - Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
-  na pasku sesji zostanie zielony napis "Nowa wersja". Przy wyłączonym pasku pokaże się w tym
+  na pasku zarobku zostanie zielony napis "Nowa wersja". Przy wyłączonym pasku pokaże się w tym
   miejscu na 6 sekund i będzie wracać co 30 minut, aż zaktualizujesz.
 - "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
 - "Strona programu" i "Pobierz nową wersję" w menu ikony: otwiera stronę programu.

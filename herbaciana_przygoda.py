@@ -39,8 +39,9 @@ from PIL import Image
 import skrzynia
 import swiatynia
 import wyglad
+import zarobek
 
-VERSION = "1.9.5"
+VERSION = "1.9.6"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -50,6 +51,7 @@ HOTKEY = "f7"              # pokaż / ukryj ceny ręcznie
 TRADE_HOTKEY = "ctrl+f7"   # otwórz trade dla najlepszej nagrody z ostatniego okna
 RUNES_HOTKEY = "shift+f7"  # menu: runy do omijania
 SETTINGS_HOTKEY = "shift+f8"   # okno ustawień
+MONEY_HOTKEY = "alt+f8"     # zarobek i licznik Expedition
 STATS_HOTKEY = "alt+f7"    # pokaż ranking 5 najlepszych nagród
 AUTO_DETECT = True         # sam wykrywaj okno nagród (False = tylko klawisz)
 LEFT = 0.42                # nagrody otwierają się z lewej: tyle szerokości gry wystarczy sprawdzać
@@ -71,12 +73,13 @@ DEFAULTS = {
     "sell_factor": 0.85,    # cena sprzedażowa = 85% ceny z poe.ninja
     "low_volume_div": 0.3,  # gwiazdka (*), gdy obrót mniejszy niż tyle Divine
     "alert_div": 1.0,       # dźwięk, gdy najlepsza nagroda >= tyle Divine (0 = wyłączony)
-    "show_hud": True,       # licznik sesji na górze ekranu
+    "show_hud": True,       # pasek zarobku na górze ekranu
+    "bar_short": False,     # krótki pasek zarobku
     "volume": 0.1,          # głośność alarmu (0.1 - 1.0)
     "charms": True,         # licznik użyć charmów
     "stash": True,          # ceny w skrzyni
     "temple": True,         # podpowiedzi w Temple
-    "hud_place": "center",  # pasek sesji: left / center / right
+    "hud_place": "center",  # pasek zarobku: left / center / right
     "hide_covered": True,   # chowaj nakładkę, gdy inne okno zasłania grę
     "news": True,           # powiadom o nowej wersji
     "ver": 2,               # wersja ustawień (nie zmieniaj)
@@ -95,6 +98,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SETTINGS_FILE = os.path.join(HERE, "settings.json")
 HISTORY_FILE = os.path.join(HERE, "historia.csv")
 PRICES_FILE = os.path.join(HERE, "ceny.json")
+MONEY_FILE = os.path.join(HERE, "zarobek.json")
 
 
 def save_json(path, data):
@@ -251,6 +255,11 @@ class Prices:
         with self.lock:
             v = self.items.get((name or "").lower())
             return v * self.ex_rate if v is not None and self.ex_rate else None
+
+    def div(self, name):
+        """The same in divine."""
+        with self.lock:
+            return self.items.get((name or "").lower())
 
     def ensure_fresh(self):
         if not self.items:
@@ -508,6 +517,18 @@ VX, VY, VW, VH = 0, 0, 1920, 1080      # set in main()
 
 def game_rect():
     """Screen rectangle (l, t, r, b) of the Path of Exile 2 window, or None."""
+    f = find_game()
+    return f[1] if f else None
+
+
+def game_window():
+    """Handle of the real game window, not of a browser with the same title."""
+    f = find_game()
+    return f[2] if f and f[0] else None
+
+
+def find_game():
+    """(is it the real game, (l, t, r, b), handle) or None."""
     try:
         import ctypes.wintypes as wt
         u = ctypes.windll.user32
@@ -525,12 +546,12 @@ def game_rect():
                 r = wt.RECT()
                 u.GetWindowRect(hwnd, ctypes.byref(r))
                 if r.right - r.left > 400 and r.bottom - r.top > 300:
-                    found.append((cls.value == "POEWindowClass", (r.left, r.top, r.right, r.bottom)))
+                    found.append((cls.value == "POEWindowClass", (r.left, r.top, r.right, r.bottom), hwnd))
             return True
 
         u.EnumWindows(cb, 0)
         found.sort(key=lambda f: not f[0])         # the real game window before e.g. a browser with the same title
-        return found[0][1] if found else None
+        return found[0] if found else None
     except Exception:
         return None
 
@@ -1046,7 +1067,7 @@ class SettingsMenu(RuneMenu):
                 on("stash", "Ceny w skrzyni", "zakładki specjalne, także w folderach"),
                 on("temple", "Podpowiedzi w Temple", "gdzie położyć kartę i medalion"),
                 on("charms", "Licznik charmów", "ile razy każdy się użył"),
-                on("show_hud", "Pasek sesji", "na górze ekranu")]),
+                on("show_hud", "Pasek zarobku", "na górze ekranu")]),
             (0, "Ceny", [
                 pick("sell_factor", "Cena sprzedażowa", [(v, f"{v * 100:.0f}%") for v in (.7, .8, .85, .9, 1.0)]),
                 pick("low_volume_div", "Gwiazdka, gdy obrót poniżej", [(v, f"{v:g} Div") for v in (.1, .3, 1.0, 3.0)])]),
@@ -1054,7 +1075,8 @@ class SettingsMenu(RuneMenu):
                 on("hide_covered", "Chowaj pod innymi oknami", "gdy na przykład przeglądarka zasłoni grę"),
                 on("news", "Powiadamiaj o nowej wersji", f"sprawdza co {NEWS_MIN} minut")]),
             (1, "Pasek i alarm", [
-                pick("hud_place", "Miejsce paska sesji", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
+                pick("bar_short", "Pasek zarobku", [(False, "pełny"), (True, "krótki")]),
+                pick("hud_place", "Miejsce paska", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
                 pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
                 pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
         ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False),
@@ -1456,6 +1478,22 @@ def christmas(day):
     return day.year - 1 if (day.month, day.day) <= (1, 6) else 0
 
 
+def decimal(v):
+    """5,1 and -0,3; a whole number from a hundred up."""
+    t = f"{v:.0f}" if abs(v) >= 99.95 else f"{v:.1f}"
+    return ("0,0" if t == "-0.0" else t).replace(".", ",").replace("-", "−")
+
+
+def signed(v):
+    t = decimal(v)
+    return t if t[0] == "−" else "+" + t
+
+
+def play_time(s):
+    m = int(s // 60)
+    return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
+
+
 def windows_pl(n):
     """1 okno, 2 okna, 5 okien, 22 okna"""
     if n == 1:
@@ -1487,6 +1525,10 @@ class Overlay:
         self.last_rows = []
         self.pending, self.logged = None, False
         self.charms = CharmCounter()
+        self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div)
+        self.expo_job = None      # the Expedition counter disappears by itself
+        self.money_job = None     # so does the window with the earnings
+        self.bar_was = None       # what the bar says now
         self.menu = None          # rune menu window
         self.temple_on = False    # the advice in the Temple is on screen
         self.news = None          # number of a newer version, when there is one
@@ -1611,6 +1653,11 @@ class Overlay:
             self.draw_hud()
         elif kind == "ranking":
             self.show_ranking()
+        elif kind == "expo":
+            if SET["show_hud"] and SET["enabled"]:
+                self.show_expo(6)
+        elif kind == "money":
+            self.show_money()
         elif kind == "stash":
             self.draw_stash(payload)
         elif kind == "temple":
@@ -1734,17 +1781,74 @@ class Overlay:
         self._clear("hud")
         if not SET["show_hud"] or not SET["enabled"] or self.temple_on and SET["hud_place"] == "center":
             return
-        w, h, k = wyglad, self.history, self._scale()
-        tc, td = h.today()
-        news, line = self._news_parts()
-        im = w.label([("bag",), ("title", "Sesja", w.GOLD), ("thin", windows_pl(h.session_count), w.MUTED),
-                      ("big", fmt(h.session_div), w.CREAM), ("icon", "divine"), ("sep",),
-                      ("title", "Dziś", w.GOLD), ("thin", windows_pl(tc), w.MUTED),
-                      ("big", fmt(td), w.CREAM), ("icon", "divine")]
-                     + ([("sep",)] + news if news else []), line, k=k, h=42)
+        w, k = wyglad, self._scale()
+        parts, line = self.money_parts()
+        news, news_line = self._news_parts()
+        self.bar_was = parts, line
+        im = w.label(parts + ([("sep",)] + news if news else []), news_line if news else line, k=k, h=42)
         self._put_bar(im, "hud")
 
-    def _put_bar(self, im, tag):
+    def money_parts(self):
+        """What the bar says about the earnings, and the colour of its frame."""
+        w, r, short = wyglad, self.money.result(), SET["bar_short"]
+        title = [("bag",)] + ([] if short else [("title", "Zarobek", w.GOLD)])
+        if not r["on"]:
+            return title + [("thin", "otwórz skrzynię" + ("" if short else ", żeby zacząć liczyć"), w.MUTED)], w.LINE
+        up = round(r["total"], 1) >= 0
+        parts = title + [("big", signed(r["total"]), w.GREEN if up else w.DOWN), ("icon", "divine")]
+        if r["rate"] is not None:
+            rate = [("big", decimal(r["rate"]), w.CREAM), ("icon", "divine")]
+            parts += [("sep",)] + (rate + [("thin", "/ h", w.MUTED)] if short else [("title", "Na godzinę", w.GOLD)] + rate)
+        if r["idle"]:
+            return parts + [("sep",), ("thin", "pauza", w.DOWN)], w.LINE
+        if r["stale"]:
+            return parts + [("sep",), ("thin", "odłóż łup" + ("" if short else " do skrzyni"), w.DOWN)], w.LINE
+        if not short:
+            parts += [("sep",), ("thin", play_time(r["played"]), w.MUTED)]
+        return parts, w.GOLD_LINE
+
+    def show_expo(self, seconds):
+        """The Expedition counter, under the bar, for a moment."""
+        w, h = wyglad, self.history
+        tc, td = h.today()
+        self._clear("expo")
+        im = w.label([("title", "Expedition", w.GOLD), ("thin", windows_pl(h.session_count), w.MUTED),
+                      ("big", decimal(h.session_div), w.CREAM), ("icon", "divine"), ("sep",),
+                      ("title", "Dziś", w.GOLD), ("thin", windows_pl(tc), w.MUTED),
+                      ("big", decimal(td), w.CREAM), ("icon", "divine")], w.UP, k=self._scale(), h=42)
+        self._put_bar(im, "expo", 48)
+        if self.expo_job:
+            self.root.after_cancel(self.expo_job)
+        self.expo_job = self.root.after(seconds * 1000, lambda: self._clear("expo"))
+
+    def show_money(self):
+        """ALT+F8: the Expedition counter and where the earnings come from. The second press hides them."""
+        if self.money_job:
+            self.root.after_cancel(self.money_job)
+            self.hide_money()
+            self._clear("expo")
+            return
+        w, r = wyglad, self.money.result()
+        self.show_expo(12)
+        if r["on"]:
+            rows = [[(name, color, "l"), (signed(v), w.GREEN if color == w.GOLD and v > -.05 else w.CREAM, "r"), ("icon", "divine")]
+                    for name, v, color in (("Gotówka", r["cash"], w.MUTED), ("Towar po cenie z poe.ninja", r["goods"], w.MUTED),
+                                           ("Razem", r["total"], w.GOLD), ("Sprzedane później", r["sold"], w.MUTED))]
+            m = int(r["ago"] // 60)
+            note = "Ostatni odczyt skrzyni: " + ("przed chwilą." if m < 1 else f"{m} min temu." if m < 60 else f"{m // 60} h {m % 60} min temu.")
+            im = w.panel("Zarobek w tej sesji", rows, self._scale(), note, best=2)
+        else:
+            im = w.panel("Zarobek w tej sesji", [[("Otwórz skrzynię, żeby zacząć liczyć.", w.CREAM, "l")]], self._scale())
+        self._clear("popup")                      # the ranking stands in the same place
+        self._clear("money")
+        self._put_bar(im, "money", 100)
+        self.money_job = self.root.after(12000, self.hide_money)
+
+    def hide_money(self):
+        self.money_job = None
+        self._clear("money")
+
+    def _put_bar(self, im, tag, lower=0):
         """At the top of the game: left, middle or right, as chosen in the settings."""
         k = self._scale()
         cx, top = self._game_center()
@@ -1753,7 +1857,7 @@ class Overlay:
             x = g[0] - VX + 12 * k
         elif g and SET["hud_place"] == "right":
             x = g[2] - VX - im.width - 12 * k
-        self._put(im, x, top + 4 * k, tag)
+        self._put(im, x, top + (4 + lower) * k, tag)
 
     def redraw(self):
         """Draw the same rewards again (rune icons just read, or a change in the rune menu)."""
@@ -1800,6 +1904,9 @@ class Overlay:
 
     def _popup(self, title, rows, note=None, best=None):
         self._clear("popup")
+        if self.money_job:                         # it stands in the same place
+            self.root.after_cancel(self.money_job)
+            self.hide_money()
         k = self._scale()
         cx, top = self._game_center()
         im = wyglad.panel(title, rows, k, note, best)
@@ -1872,7 +1979,7 @@ class Overlay:
                     now, new = time.time(), None
                     if now - rect_t > 2:
                         rect, rect_t = game_rect(), now
-                    if SET["enabled"] and SET["stash"] and rect and not self.covered:
+                    if SET["enabled"] and (SET["stash"] or SET["show_hud"]) and rect and not self.covered:
                         if now - asked > 600 or (not st.icons.img and now - asked > 30):
                             asked = now
                             st.icons.load(self.prices.pics)       # only what is not on disk yet
@@ -1893,7 +2000,11 @@ class Overlay:
                             img = cv2.resize(img, (skrzynia.W, skrzynia.H),
                                              interpolation=cv2.INTER_AREA if k > 1 else cv2.INTER_CUBIC)
                         tab, items, wait = st.look(img)
-                        if tab and items and not wait:
+                        if st.full and self.prices.ex_rate:
+                            t, counts, free_known = st.full
+                            if self.money.see(t, counts, free_known, skrzynia.OWN[t]):
+                                self.q.put(("hud", None))
+                        if tab and items and not wait and SET["stash"]:
                             new = (rect, tab, items)
                     if new != shown:
                         shown = new
@@ -1901,6 +2012,31 @@ class Overlay:
                 except Exception as e:
                     print("Skrzynia:", e)
                     time.sleep(2)
+
+    def watch_play(self):
+        """The time of play for the earnings per hour (background thread)."""
+        log, last, looked = zarobek.GameLog(), time.time(), 0.0
+        while True:
+            time.sleep(2)
+            try:
+                now = time.time()
+                dt, last = min(now - last, 10.0), now
+                hwnd = game_window()
+                if not hwnd:
+                    continue
+                if now - looked > 60:
+                    looked = now
+                    try:
+                        log.follow(zarobek.game_log_path(hwnd))
+                    except Exception as e:
+                        print("Dziennik gry:", e)
+                log.read()
+                self.money.tick(now, dt, log.idle(now), log.sale, log.deal)
+                if self.money_parts() != self.bar_was:
+                    self.q.put(("hud", None))
+            except Exception as e:
+                print("Czas gry:", e)
+                time.sleep(10)
 
     def watch_charms(self):
         import mss
@@ -2114,7 +2250,7 @@ class Overlay:
             if r["y"] - 0.9 * r["h"] <= my <= r["y"] + 1.9 * r["h"]:
                 if r.get("ex") is not None:
                     self.history.add(r, self.prices.ex_rate)
-                    self.q.put(("hud", None))
+                    self.q.put(("expo", None))
                 self.logged = True
                 return
 
@@ -2226,6 +2362,7 @@ class Overlay:
             threading.Thread(target=self.watch, daemon=True).start()
         threading.Thread(target=self.watch_charms, daemon=True).start()
         threading.Thread(target=self.watch_stash, daemon=True).start()
+        threading.Thread(target=self.watch_play, daemon=True).start()
         threading.Thread(target=self.watch_temple, daemon=True).start()
         threading.Thread(target=self.watch_news, daemon=True).start()
         self.root.mainloop()
@@ -2258,6 +2395,7 @@ def start_tray(ov):
 
     def quit_app(icon, item):
         ov.charms.save()
+        ov.money.save()
         icon.stop()
         ov.q.put(("quit", None))
 
@@ -2267,13 +2405,15 @@ def start_tray(ov):
         Item("Nakładka włączona", toggle("enabled"), checked=lambda i: SET["enabled"]),
         Menu.SEPARATOR,
         Item(f"Ranking: top 5 nagród ({STATS_HOTKEY.upper()})", lambda i, it: ov.q.put(("ranking", None))),
+        Item(f"Zarobek i licznik Expedition ({MONEY_HOTKEY.upper()})", lambda i, it: ov.q.put(("money", None))),
         Item("Otwórz historię (Excel)", open_history),
         Item("Charmy: ile razy użyte", lambda i, it: ov.q.put(("charmstats", None))),
         Item("Charmy: wyzeruj licznik", lambda i, it: ov.charms.reset()),
         Item("Reset licznika", Menu(
-            Item("Wyzeruj sesję", lambda i, it: (ov.history.reset_session(), ov.q.put(("hud", None)))),
-            Item("Wyzeruj sesję i dzisiaj", lambda i, it: (ov.history.reset_today(), ov.q.put(("hud", None)))),
-            Item("Wyczyść całą historię i ranking (zostanie kopia)",
+            Item("Wyzeruj zarobek", lambda i, it: (ov.money.reset(), ov.q.put(("hud", None)))),
+            Item("Expedition: wyzeruj sesję", lambda i, it: (ov.history.reset_session(), ov.q.put(("hud", None)))),
+            Item("Expedition: wyzeruj sesję i dzisiaj", lambda i, it: (ov.history.reset_today(), ov.q.put(("hud", None)))),
+            Item("Expedition: wyczyść całą historię i ranking (zostanie kopia)",
                  lambda i, it: (ov.history.clear_all(), ov.q.put(("hud", None)))),
         )),
         Item(f"Trade dla najlepszej nagrody ({TRADE_HOTKEY.upper()})", lambda i, it: ov.trade()),
@@ -2363,7 +2503,8 @@ def main():
     listen_keys([(HOTKEY, ov.trigger), (TRADE_HOTKEY, ov.trade),
                  (RUNES_HOTKEY, lambda: ov.q.put(("runemenu", time.time()))),
                  (SETTINGS_HOTKEY, lambda: ov.q.put(("settings", time.time()))),
-                 (STATS_HOTKEY, lambda: ov.q.put(("ranking", None)))], ov.on_click)
+                 (STATS_HOTKEY, lambda: ov.q.put(("ranking", None))),
+                 (MONEY_HOTKEY, lambda: ov.q.put(("money", None)))], ov.on_click)
     start_tray(ov)
     print(f"Gotowe. Ceny pokażą się same po otwarciu okna nagród ({HOTKEY.upper()} = ręcznie, "
           f"{TRADE_HOTKEY.upper()} = trade). Ustawienia: ikona herbacianego ludka przy zegarku.")
