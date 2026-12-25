@@ -235,7 +235,7 @@ class Reader:
                 if y0 < 8 or y0 > a.shape[0] - 8:
                     return False
                 p = a[y0 - 6:y0 + 7, x0 - 6:x0 + 7].astype(np.int16)
-                hit += (p[..., 0] - p[..., 2]).max() > 45
+                hit += (p[..., 0] - p[..., 2]).max() > 40
             return hit == 4
         best = []
         for n in range(9, 0, -1):
@@ -564,16 +564,20 @@ class Need:
     def __init__(self, b, key, boss, paths=False):
         """paths: count only from open sides of paths, where the road can really go on with any card."""
         self.R = R = reach(b)
-        self.front = [i for i in range(N) if not b.r[i] and any(
-            (j := NB[i][k]) >= 0 and j in R and b.r[j] not in ("K", "X")
-            and (not paths or b.r[j] == "P") for k in range(4))]
+        r, f = b.r, set()
+        for j in R:
+            if r[j] == "P" or not paths and r[j] not in ("K", "X"):
+                for i in NB[j]:
+                    if i >= 0 and not r[i]:
+                        f.add(i)
+        self.front = sorted(f)
         s = _spread(b, self.front)
         kd = key is None or key in R
         bd = not boss or (BOSS in R and is_open(b, BOSS, 0))
         dk = None if kd else _spread(b, [j for j in NB[key] if j >= 0 and not b.r[j]])
         db = None if bd else _spread(b, [BOSS] if not b.r[BOSS] else [])
-        self.key = 0 if kd else min(s[i] + dk[i] - 1 for i in range(N))
-        self.boss = 0 if bd else min(s[i] + db[i] - 1 for i in range(N))
+        self.key = 0 if kd else min(map(int.__add__, s, dk)) - 1
+        self.boss = 0 if bd else min(map(int.__add__, s, db)) - 1
         if kd or bd:
             self.all = self.key + self.boss
         else:
@@ -586,12 +590,34 @@ SHAPES = (3, 12, 5, 9, 6, 10, 7, 11, 13, 14, 15)
 DECK = [(c, 0, 1.0) for c in ("G", "C", "A", "S", "B", "D", "W", "Y", "F", "L", "T", "CR")] + [("P", m, 7 / 11) for m in SHAPES]
 
 
+_known = {}
+
+
 def _luck(b, key, boss):
     """Chance that a random new card moves the road forward: decides between equally long roads."""
+    # the same board comes back many times while the cards are tried in every order
+    now = tuple(b.r), tuple(b.m), tuple(b.fixed), frozenset(b.seen), key, boss
+    if now in _known:
+        return _known[now]
     n0, tot = Need(b, key, boss), 0.0
+    # where nothing loose lies beside the cell, every card that fits there moves the road by the same
+    same = {i: None for i in n0.front if i != BOSS and all(j < 0 or not b.r[j] or j in n0.R for j in NB[i])}
+
+    def helps(i, c, m):
+        if not fits(b, n0.R, i, c, m):
+            return False
+        if same.get(i) is None:
+            z = Need(put(b, i, c, m), key, boss).all < n0.all
+            if i not in same:
+                return z
+            same[i] = z
+        return same[i]
     for c, m, w in DECK:
-        if any(fits(b, n0.R, i, c, m) and Need(put(b, i, c, m), key, boss).all < n0.all for i in n0.front):
+        if any(helps(i, c, m) for i in n0.front):
             tot += w
+    if len(_known) > 4000:
+        _known.clear()
+    _known[now] = tot
     return tot
 
 
