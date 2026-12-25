@@ -179,6 +179,12 @@ class Reader:
         p = p.astype(np.int16)
         return ((p[..., 0] > 200) & (p[..., 1] > 150) & (p[..., 2] < 150)).sum() > 200
 
+    @staticmethod
+    def red(p):
+        """Is the main button the red "Close Temple"? (the orange "Run Temple" has less blue than green)"""
+        p = p.reshape(-1, 3).mean(0)
+        return bool(p[0] > 30 and p[0] - p[1] > 22 and p[1] - p[2] < 8)
+
     def _sides(self, a, x, y, t=(.30, .36), lit=False):
         """Open sides of a path whose centre is at (x, y)."""
         m = 0
@@ -338,9 +344,9 @@ class Reader:
             if b.r[i] == "BOSS":
                 b.r[i] = "?"
         b.medals = self.medals(a, g)
-        # red button "Close Temple": the temple is already open, Hayoxi's medallion does not work any more
-        p = a[1290:1350, g.shape[1] // 2 - 175:g.shape[1] // 2 - 125].reshape(-1, 3).mean(0)
-        if any(m[0] == "M5" for m in b.medals) and not (p[0] > 30 and p[1] < 16 and p[0] - p[1] > 22):
+        # red button "Close Temple": the temple is already open, there is nothing more to lay
+        b.shut = self.red(a[1290:1350, g.shape[1] // 2 - 175:g.shape[1] // 2 - 125])
+        if any(m[0] == "M5" for m in b.medals) and not b.shut:
             b.vaults = {i: self._vault(g, spot(*uv(i))[0] + mid, spot(*uv(i))[1]) for i in range(N) if b.r[i] == "O"}
         b.held = self.held(g) if b.medals else 0
         # the map button right of the main button is there only inside a running temple
@@ -371,6 +377,7 @@ class Board:
         self.plus, self.slots, self.head = False, set(), None
         self.active = False                # inside a running temple: medallions with rooms do not work there
         self.vaults = {}                   # cell: which vault lies there (read only when Hayoxi's medallion is here)
+        self.shut = False                  # red "Close Temple": no moves until the temple is closed
         self.locks = set()                 # cells with the padlock: they survive the next closing of the temple
         self.no = set()                    # (cell, card, sides): places that the game did not light up
         self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
@@ -379,7 +386,7 @@ class Board:
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.no, b.active, b.vaults, b.locks = self.no, self.active, self.vaults, self.locks
+        b.shut, b.no, b.active, b.vaults, b.locks = self.shut, self.no, self.active, self.vaults, self.locks
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
@@ -899,6 +906,8 @@ def _ways(b, goal, boss):
 
 def plan(b):
     """The advice, with the Sacrifice Room card (it destroys a room at the end of a chain) when there is one."""
+    if b.shut:
+        return None
     if b.active and any(m[0] in NEEDS for m in b.medals):
         b = b.copy()                       # "can only be used on an inactive temple"
         b.medals = [("?" if m[0] in NEEDS else m[0], *m[1:]) for m in b.medals]
@@ -1303,6 +1312,8 @@ class Watcher:
             return left[y:y + h] if x > 0 else right[y - 700:y - 700 + h, x + 245:x + 245 + w]
         now = self._signature(cut)
         same, medals = self._same(self.sig, now, width) if self.sig is not None else (False, True)
+        if same and self.board is not None:        # he opened or closed the temple: the cards may look the same
+            same = self.board.shut == self.reader.red(grab(width // 2 - 175, 1290, 50, 60))
         if same and self.last and self.last[1].reward is not None:   # did he choose the key card?
             y = self.last[0].cards[self.last[1].reward][2]
             on = self.reader.glow(grab(CARD_X - 92, y - 60, 184, 120))
@@ -1469,6 +1480,9 @@ class Watcher:
         b = self.reader.look(rgb)
         bad = self.reader.hidden(rgb, b)
         old = self.board
+        if old is not None and old.shut != b.shut:
+            old = self.board = self.last = self.sig = None        # opened or closed: everything from the start
+            self.tries = 0
         self.tries += 1
         if old is not None and self.last and self.last[1].reward is None and not any(c[0] in ("K", "O") for c in b.cards):
             # while the window is open the board changes only by the cards and medallions you use
@@ -1511,7 +1525,7 @@ class Watcher:
                 b = q
             elif bad > 2 or self.tries < 6:
                 return None
-        elif bad > 2 and (old is not None or self.tries < 40):
+        elif bad > 2 and not b.shut and (old is not None or self.tries < 40):
             return None
         self.tries, self.drawn = 0, []
         self.sig = self._signature(lambda x, y, w, h: rgb[y:y + h, (x if x > 0 else rgb.shape[1] + x):][:, :w])
