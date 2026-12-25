@@ -62,7 +62,7 @@ class Reader:
     def __init__(self):
         from PIL import Image
         import cv2
-        self.icons, self.window, self.plus, self.vaults = [], {}, None, []
+        self.icons, self.window, self.plus, self.vaults, self.lock = [], {}, None, [], None
         for f in sorted(os.listdir(ART)):
             a = np.asarray(Image.open(os.path.join(ART, f)).convert("RGB"))
             name = os.path.splitext(f)[0]
@@ -71,6 +71,9 @@ class Reader:
                 continue
             if name == "plus":             # the sign on the Architect when Estazunti's medallion lies on him
                 self.plus = _gray(a)
+                continue
+            if name == "klodka":           # the small blue padlock on a cell that will not disappear
+                self.lock = _gray(a)
                 continue
             m = a.shape[0] // 2
             t = _gray(a)[m - self.ICON:m + self.ICON, m - self.ICON:m + self.ICON]
@@ -205,6 +208,14 @@ class Reader:
         rest = r[~red].sum(1) / 3
         return 20 < red.sum() < 340 and len(rest) > 100 and rest.std() < 11 and 12 < rest.mean() < 40
 
+    def _locked(self, g, x, y):
+        """Does the small blue padlock (Juatalotli's medallion) lie on this cell?"""
+        x, y = round(x) - 16, round(y) + 20
+        p = g[y - 10:y + 11, x - 9:x + 10].astype(np.float32)
+        if self.lock is None or p.shape != (21, 19):
+            return False
+        return float(self.cv2.matchTemplate(p, self.lock.astype(np.float32), self.cv2.TM_CCOEFF_NORMED).max()) > .75
+
     def _plain(self, g, x, y):
         x, y = int(round(x)), int(round(y))
         return g[y - 12:y + 12, x - 12:x + 12].std() < 9
@@ -322,6 +333,7 @@ class Reader:
                             b.seen.add((i, j))
                             b.seen.add((j, i))
         b.fixed = [bool(r) for r in b.r]
+        b.locks = {i for i in range(N) if b.r[i] and self._locked(g, spot(*uv(i))[0] + mid, spot(*uv(i))[1])}
         for i in range(N):
             if b.r[i] == "BOSS":
                 b.r[i] = "?"
@@ -359,6 +371,7 @@ class Board:
         self.plus, self.slots, self.head = False, set(), None
         self.active = False                # inside a running temple: medallions with rooms do not work there
         self.vaults = {}                   # cell: which vault lies there (read only when Hayoxi's medallion is here)
+        self.locks = set()                 # cells with the padlock: they survive the next closing of the temple
         self.no = set()                    # (cell, card, sides): places that the game did not light up
         self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
 
@@ -366,7 +379,7 @@ class Board:
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.no, b.active, b.vaults = self.no, self.active, self.vaults
+        b.no, b.active, b.vaults, b.locks = self.no, self.active, self.vaults, self.locks
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
@@ -816,19 +829,21 @@ def special(b, end, p):
     to_arch = p.goal is not None and p.goal[0] == "X"
     if star is not None and p.done and to_arch and not b.plus:
         out.append((star, p.goal[1], "na pole Architekta, przed walką"))
-    if lock is not None and not (p.done and not to_arch):
+    # the road to Atziri is ready, but the key is still far: this run ends without her, so the road has to survive it
+    stays = p.done and p.goal is not None and p.goal[0] == "K" and p.goal[1] not in reach(end)
+    if lock is not None and (stays or not p.done or to_arch):
         want = (None, True) if p.done or not to_arch else (p.goal[1], False)
         body = lambda q: {i for i in reach(q) if q.r[i] not in ("X", "K")}      # the Architect goes away anyway
         R, n0, best = body(end), Need(end, *want).all, (0, 0, None)
         for t in R:
-            if t == 4 or end.r[t] in ("K", "X", "O", "?"):
+            if t == 4 or end.r[t] in ("K", "X", "O", "?") or t in b.locks:
                 continue
             q = end.copy()
             q.r[t], q.m[t] = "", 0
             if len(body(q)) == len(R) - 1:                    # only an end can disappear
                 best = max(best, (Need(q, *want).all - n0, uv(t)[0], t))
         if best[0] > 0:
-            out.append((lock, best[2], "ochroni koniec drogi"))
+            out.append((lock, best[2], "ochroni pole przed Atziri" if best[2] == BOSS else "ochroni koniec drogi"))
     return out
 
 
@@ -844,7 +859,7 @@ def spare(b, end, steps, want, done, later, closed, use):
     if "M2" in kinds:                      # one level more does not help the road: this one goes first
         R, busy = reach(end), {i for _, i, _ in use}
         t = next((i for kind in ("V", "T", "B", "A", "C", "Y", "G", "L", "S", "F", "W") for i in sorted(R)
-                  if end.r[i] == kind and b.r[i] and i not in busy), None)
+                  if end.r[i] == kind and b.r[i] and i not in busy and i not in b.locks), None)
         if t is not None:
             use.append((n + kinds.index("M2"), t, "na ten pokój, zwolni miejsce"))
             left -= 1
@@ -1465,7 +1480,7 @@ class Watcher:
             if laid:
                 q = old.copy()             # a medallion laid on a room that already stands
                 q.medals, q.held, q.slots = self._moved(old, b), b.held, b.slots
-                q.plus, q.head = b.plus or old.plus, b.head
+                q.plus, q.head, q.locks = b.plus or old.plus, b.head, old.locks | b.locks
                 b, bad = q, 0
             elif rolled:
                 pass
@@ -1487,7 +1502,7 @@ class Watcher:
                     if old.r[i] and b.r[i] in ROOMS:
                         q.r[i] = b.r[i]
                 q.held, q.slots, q.plus, q.head = b.held, b.slots, b.plus or old.plus, b.head
-                q.vaults = b.vaults
+                q.vaults, q.locks = b.vaults, old.locks | b.locks
                 q.cards, q.medals, q.pick, q.greens, q.scores, q.width = b.cards, b.medals, b.pick, b.greens, b.scores, b.width
                 b = q
             elif bad > 2 or self.tries < 6:
