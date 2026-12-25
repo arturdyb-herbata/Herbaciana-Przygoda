@@ -725,6 +725,7 @@ class Plan:
         self.use = []                      # medallions for a room that already lies: [(card number, cell, why)]
         self.burn = []                     # weak medallions to use now, so that new ones fit: [(card number, cell)]
         self.roll = None                   # number of the medallion that draws the cards again
+        self.crowd = False                 # it also makes room, because there are 6
         self.wait = False                  # the key lies, but this run will not reach Atziri: do not join it
         self.bad = []                      # cells where a vault of the Architect would stand in the way
         self.reward = None                 # number of the key card in the console of the Architect
@@ -804,7 +805,9 @@ def _plan(b):
     used |= {c for c, _ in more}
     # Puhuarte's medallion draws the cards again: first lay the road, then change the ones that would go to the side
     rest = [c for c, (kind, _) in enumerate(cards) if c not in used and kind in NEEDS]
-    roll = next((len(cards) + j for j, m in enumerate(b.medals) if m[0] == "M4"), None) if cost and len(rest) > 1 else None
+    # with 6 medallions it is worth using for a single card, and even when the road is ready: it makes room
+    crowd = b.held >= 6 and bool(rest)
+    roll = next((len(cards) + j for j, m in enumerate(b.medals) if m[0] == "M4"), None) if crowd or cost and len(rest) > 1 else None
     side, end = aside(end, [] if roll is not None else cards, used, *want, done=cost == 0, later=later, closed=closed)
     used |= {c for c, _ in side}
     if later is not None and not cost:
@@ -812,7 +815,7 @@ def _plan(b):
         if 0 < n < FAR:
             note += f" Zabraknie do niego {cells_pl(n)}."
     p = Plan(title, steps, more, side, end, [i for i in range(len(cards)) if i not in used], goal, cost == 0, note)
-    p.main, p.roll = main, roll
+    p.main, p.roll, p.crowd = main, roll, crowd
     # with these cards the key would be used up for nothing: say it loudly
     p.wait = key is not None and cost > 0 and key not in reach(end)
     p.use = special(b, end, p)
@@ -1149,7 +1152,7 @@ def steps_of(b, p):
                 what = "w to samo miejsce"
             out.append((c, i, what, main, False))
         if group is p.more and p.roll is not None:
-            out.append((p.roll, None, "przelosuje resztę kart", True, True))
+            out.append((p.roll, None, "przelosuje resztę kart" + (", zwolni miejsce" if p.crowd else ""), True, True))
     return out + [(c, i, what, True, True) for c, i, what in p.use]
 
 
@@ -1285,6 +1288,7 @@ class Watcher:
     def __init__(self, folder):
         self.folder, self.reader = folder, Reader()
         self.drawn = []                    # (x, y, w, h) of our panel: do not look there
+        self.open = False                  # is the console on the screen (also without any advice)
         self.forget()
 
     def forget(self):
@@ -1331,7 +1335,9 @@ class Watcher:
         if not any(self.reader.is_open(grab(width // 2 + x, y, w, h), n) >= .6
                    for n, (x, y, w, h) in (("okno", WINDOW), ("okno2", WINDOW2))):
             self.forget()
+            self.open = False
             return "hide"
+        self.open = True
         left, right = grab(CARD_X - 20, 0, 40, 1440), grab(width - 245, 700, 185, 340)
 
         def cut(x, y, w, h):

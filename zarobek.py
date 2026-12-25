@@ -4,6 +4,7 @@ Program zna ilości tylko z zakładek, które otworzysz. Czas i pauzę bierze z 
 (logs/Client.txt): czyta z niego tylko nazwy lokacji, tryb AFK i kwestie handlarza po sprzedaży.
 Rozmowy pomija, niczego z dziennika nie zapisuje i nigdzie nie wysyła.
 """
+import datetime
 import json
 import os
 import re
@@ -26,6 +27,10 @@ AFK = re.compile(r"Client \d+\] : AFK mode is now (ON|OFF)")
 def resting(area):
     a = area.lower()
     return a.startswith("hideout") or a == "playeratlashideout" or a.endswith("town")
+
+
+def family(name):
+    return re.sub(r"^(?:Lesser|Greater|Perfect) ", "", name)
 
 
 class GameLog:
@@ -78,22 +83,32 @@ class GameLog:
 
 
 class Zarobek:
-    KEEP = ("base", "now", "known", "out", "sold", "rises", "played", "read_at", "read_played", "alive")
+    KEEP = ("base", "now", "known", "out", "sold", "rises", "played", "read_at", "read_played", "alive", "earn", "due", "booked")
 
-    def __init__(self, path, price):
+    def __init__(self, path, price, days_path=None):
         """price(name) -> value of one item in Divine, or None when it is not known."""
         self.path, self.price = path, price
         self.lock = threading.RLock()
         self.last = None                      # the previous picture of the stash: (tab, counts, free known)
         self.idle, self.sale, self.deal = False, 0.0, 0.0     # deal: the last talk with the trader
-        self.now, self.alive = {}, 0.0
+        self.now, self.base, self.alive = {}, {}, 0.0
         self.saved = 0.0
+        self.earn, self.due = {}, {}          # money still in the shop; money taken from it, not yet in the stash
+        self.earn_at, self.earn_last = 0.0, None
+        self.days_path, self.days = days_path, {}      # day -> [earnings, sold, seconds of play]
+        self.booked = [0.0, 0.0, 0.0]                 # what of this session is already in the days
         self.new()
+        try:
+            with open(days_path, encoding="utf-8") as f:
+                self.days = {str(k): [float(x) for x in v[:3]] for k, v in json.load(f).items()}
+        except Exception:
+            pass
         try:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             for k in self.KEEP:
-                setattr(self, k, d[k])
+                if k in d:
+                    setattr(self, k, d[k])
         except Exception:
             pass
         self.check_break(time.time())
@@ -102,6 +117,7 @@ class Zarobek:
     def new(self, keep=False):
         """keep: count from what lies in the stash now (reset by hand)."""
         with self.lock:
+            self.booked = [0.0, 0.0, 0.0]
             self.known = {**getattr(self, "known", {}), **{t: dict(c) for t, c in self.now.items()}}
             self.base = {t: dict(c) for t, c in self.now.items()} if keep else {}
             self.now = {t: dict(c) for t, c in self.base.items()}
@@ -110,7 +126,40 @@ class Zarobek:
             self.read_at = time.time() if self.base else 0.0
             self.last = None
 
+    # ---------- day by day ----------
+    def book(self, now=None):
+        """What came since the last time goes to the day of today."""
+        if not self.base or self.price("Divine Orb") is None:
+            return
+        r = self.result()
+        new = [r["total"], r["sold"], self.read_played]
+        if any(abs(a - b) > 1e-6 for a, b in zip(new, self.booked)):
+            day = self.days.setdefault(datetime.date.fromtimestamp(now or time.time()).isoformat(), [0.0, 0.0, 0.0])
+            for i in range(3):
+                day[i] += new[i] - self.booked[i]
+            self.booked = new
+            self.write(self.days_path, self.days)
+
+    def clear_days(self):
+        """Forget the days (a copy stays). This session begins from zero in them too."""
+        with self.lock:
+            self.book()
+            if self.days_path and os.path.exists(self.days_path):
+                os.replace(self.days_path, self.days_path[:-5] + time.strftime("_kopia_%Y%m%d-%H%M%S.json"))
+            self.days = {}
+            self.save()
+
+    def summary(self, now=None):
+        """([(date, earnings, sold, seconds)] from the newest, the last 7 days, everything)."""
+        with self.lock:
+            self.book(now)
+            rows = [(datetime.date.fromisoformat(d), *v) for d, v in sorted(self.days.items(), reverse=True)]
+        week = datetime.date.fromtimestamp(now or time.time()) - datetime.timedelta(days=6)
+        add = lambda part: tuple(sum(r[i] for r in part) for i in (1, 2, 3))
+        return rows, add([r for r in rows if r[0] >= week]), add(rows)
+
     def reset(self):
+        self.book()
         self.new(keep=True)
         self.save()
 
@@ -131,13 +180,47 @@ class Zarobek:
     def save(self):
         with self.lock:
             self.saved = time.time()
-            d = {k: getattr(self, k) for k in self.KEEP}
-            try:
-                with open(self.path + ".tmp", "w", encoding="utf-8") as f:
-                    json.dump(d, f)
-                os.replace(self.path + ".tmp", self.path)
-            except Exception as e:
-                print("Nie zapisałem zarobku:", e)
+            self.book()
+            self.write(self.path, {k: getattr(self, k) for k in self.KEEP})
+
+    @staticmethod
+    def write(path, data):
+        if not path:
+            return
+        try:
+            with open(path + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(data, f)
+            os.replace(path + ".tmp", path)
+        except Exception as e:
+            print("Nie zapisałem zarobku:", e)
+
+    # ---------- shop ----------
+    def shop(self, money, now=None):
+        """What lies in the tab Earnings: {name: quantity}. Counts only after two equal pictures."""
+        now = now or time.time()
+        with self.lock:
+            same, self.earn_last = self.earn_last == money, dict(money)
+            if not same:
+                return
+            self.earn_at = now
+            if money != self.earn:
+                for n, q in self.earn.items():
+                    if q > money.get(n, 0):
+                        self.due[n] = self.due.get(n, 0) + q - money.get(n, 0)
+                self.earn = dict(money)
+                self.save()
+
+    def from_shop(self, n, d, now):
+        """How much of this is the money taken from the shop a moment ago."""
+        n, got = family(n), 0
+        for pile in (self.due, self.earn if now - self.earn_at < 300 else {}):   # he may close it before we see it empty
+            q = min(d - got, pile.get(n, 0))
+            if q > 0:
+                pile[n] -= q
+                got += q
+                if pile[n] <= 0:
+                    del pile[n]
+        return got
 
     # ---------- stash ----------
     def see(self, tab, counts, free_known, fixed, now=None):
@@ -203,15 +286,19 @@ class Zarobek:
                 if o[1] <= .05 * d:
                     self.out.remove(o)
                 return
-        v = d * one
+        v, paid = d * one, self.from_shop(n, d, now)
         for o in reversed(self.out if now - self.deal < SALE_SEC else []):     # exchanged: cash for goods, goods for cash
             w = o[1] * (self.price(o[0]) or 0)
             if o[0] != n and (o[0] in CASH or n in CASH) and v >= BIG and .6 * w <= v <= 1.2 * w:
                 self.out.remove(o)
                 return
-        if n in CASH and v >= SALE and now - self.sale < SALE_SEC:
-            self.sold.append([n, d, now])
-        else:
+        if paid:
+            self.sold.append([n, paid, now])
+            d -= paid
+        elif n in CASH and v >= SALE and now - self.sale < SALE_SEC and self.earn_at < self.sale:
+            self.sold.append([n, d, now])             # the shop was not seen since that sale: only a guess
+            return
+        if d > 0:
             self.rises.append([n, d, now])
 
     # ---------- result ----------

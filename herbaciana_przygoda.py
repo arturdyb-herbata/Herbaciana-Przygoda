@@ -41,7 +41,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.6"
+VERSION = "1.9.11"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -51,7 +51,8 @@ HOTKEY = "f7"              # pokaż / ukryj ceny ręcznie
 TRADE_HOTKEY = "ctrl+f7"   # otwórz trade dla najlepszej nagrody z ostatniego okna
 RUNES_HOTKEY = "shift+f7"  # menu: runy do omijania
 SETTINGS_HOTKEY = "shift+f8"   # okno ustawień
-MONEY_HOTKEY = "alt+f8"     # zarobek i licznik Expedition
+MONEY_HOTKEY = "alt+["      # zarobek i licznik Expedition
+DAYS_HOTKEY = "alt+]"      # zarobek dzień po dniu
 STATS_HOTKEY = "alt+f7"    # pokaż ranking 5 najlepszych nagród
 AUTO_DETECT = True         # sam wykrywaj okno nagród (False = tylko klawisz)
 LEFT = 0.42                # nagrody otwierają się z lewej: tyle szerokości gry wystarczy sprawdzać
@@ -99,6 +100,7 @@ SETTINGS_FILE = os.path.join(HERE, "settings.json")
 HISTORY_FILE = os.path.join(HERE, "historia.csv")
 PRICES_FILE = os.path.join(HERE, "ceny.json")
 MONEY_FILE = os.path.join(HERE, "zarobek.json")
+DAYS_FILE = os.path.join(HERE, "zarobek_dni.json")
 
 
 def save_json(path, data):
@@ -1079,7 +1081,7 @@ class SettingsMenu(RuneMenu):
                 pick("hud_place", "Miejsce paska", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
                 pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
                 pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
-        ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False),
+        ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False), ("Zarobek po dniach", "days", False),
             ("Strona programu", "page", False), ("Zamknij", "close", True)], self.hot)
         return im
 
@@ -1111,7 +1113,7 @@ class SettingsMenu(RuneMenu):
             ov.rune_menu()
         elif key == "page":
             webbrowser.open(PAGE)
-        elif key in ("ranking", "charmstats"):
+        elif key in ("ranking", "charmstats", "days"):
             self.close()
             ov.q.put((key, None))
         else:
@@ -1125,6 +1127,7 @@ class SettingsMenu(RuneMenu):
 
 
 # ---------- keys ----------
+MARKS = {"[": 0xDB, "]": 0xDD}             # the same places on a Polish (programmer) and an American keyboard
 MODS = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12}
 
 
@@ -1135,6 +1138,8 @@ def key_codes(name):
         return None
     if re.fullmatch(r"f([1-9]|1\d|2[0-4])", key):
         return set(mods), 0x6F + int(key[1:])
+    if key in MARKS:
+        return set(mods), MARKS[key]
     if re.fullmatch(r"[a-z0-9]", key):
         return set(mods), ord(key.upper())
     return None
@@ -1466,6 +1471,13 @@ def photo(im, master):
         return tk.PhotoImage(data=base64.b64encode(b.getvalue()), master=master)
 
 
+def notice_of(release):
+    """Own words for the players: the line "Komunikat: ..." in the description of the release, or ""."""
+    m = re.search(r"^[\s*_>-]*komunikat[\s*_]*:[ \t*_]*(\S.*)$", release.get("body") or "", re.I | re.M)
+    text = " ".join(m[1].strip().strip("*_").split()) if m else ""
+    return text if len(text) <= 80 else text[:79].rstrip() + "…"
+
+
 def newer(a, b):
     """Is version a higher than b? 1.10 is higher than 1.9"""
     return [int(x) for x in re.findall(r"\d+", a)] > [int(x) for x in re.findall(r"\d+", b)]
@@ -1481,12 +1493,12 @@ def christmas(day):
 def decimal(v):
     """5,1 and -0,3; a whole number from a hundred up."""
     t = f"{v:.0f}" if abs(v) >= 99.95 else f"{v:.1f}"
-    return ("0,0" if t == "-0.0" else t).replace(".", ",").replace("-", "−")
+    return ("0,0" if t == "-0.0" else t).replace(".", ",")
 
 
 def signed(v):
     t = decimal(v)
-    return t if t[0] == "−" else "+" + t
+    return t if t[0] == "-" else "+" + t
 
 
 def play_time(s):
@@ -1525,19 +1537,26 @@ class Overlay:
         self.last_rows = []
         self.pending, self.logged = None, False
         self.charms = CharmCounter()
-        self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div)
+        self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div, DAYS_FILE)
         self.expo_job = None      # the Expedition counter disappears by itself
+        self.days_job = None      # and the days
         self.money_job = None     # so does the window with the earnings
         self.bar_was = None       # what the bar says now
         self.menu = None          # rune menu window
         self.temple_on = False    # the advice in the Temple is on screen
+        self.console = False      # the Temple Console is open, with or without advice
         self.news = None          # number of a newer version, when there is one
+        self.notice = ""          # own words of the author about that version
+        self.notice_job = None
         self.urgent = False       # the title of that release says "Ważna aktualizacja"
         self.icon = None          # icon next to the clock
         self.root.update_idletasks()
         self._make_click_through()
         self._pin()
         self.covered = False      # another window in front of the game
+        self.away = False         # the game is closed or minimised
+        self.unseen = False       # the overlay is invisible now
+        self.born = time.time()
         self.menu_ready = 0.0     # when the window with runes was opened or closed
         self._cover()
         self.root.after(3000, self.write_diag)
@@ -1578,10 +1597,14 @@ class Overlay:
         self.root.after(2000, self._pin)
 
     def _cover(self):
-        """Twice a second: do not lie over a browser or a folder opened in front of the game."""
-        now = bool(SET["hide_covered"]) and game_covered()
-        if now != self.covered:
-            self.covered = now
+        """Twice a second: do not lie over a browser or a folder opened in front of the game, nor over anything at all
+        when the game is closed or minimised. Only a window asked for from the menu, and the greeting, show then."""
+        self.covered = bool(SET["hide_covered"]) and game_covered()
+        self.away = game_window() is None
+        asked = any(self.pics.get(t) for t in ("popup", "money")) or time.time() - self.born < 25
+        now = self.covered or self.away and not asked
+        if now != self.unseen:
+            self.unseen = now
             try:
                 self.root.attributes("-alpha", 0.0 if now else 1.0)
             except tk.TclError:
@@ -1658,8 +1681,13 @@ class Overlay:
                 self.show_expo(6)
         elif kind == "money":
             self.show_money()
+        elif kind == "days":
+            self.show_days()
         elif kind == "stash":
             self.draw_stash(payload)
+        elif kind == "console":
+            self.console = payload
+            self.draw_hud()
         elif kind == "temple":
             self.draw_temple(*payload)
         elif kind == "charms":
@@ -1676,6 +1704,7 @@ class Overlay:
         label stands in its place for 6 seconds, and again every NEWS_MIN minutes."""
         self.news = tag
         self.draw_hud()
+        self.show_notice()
         if SET["enabled"] and not SET["show_hud"]:
             w = wyglad
             parts, line = self._news_parts()
@@ -1688,9 +1717,27 @@ class Overlay:
         except Exception:
             pass
 
+    def show_notice(self, seconds=60):
+        """The words of the author, red, under the bar. They come back every NEWS_MIN minutes until you update."""
+        self._clear("notice")
+        if self.notice_job:
+            self.root.after_cancel(self.notice_job)
+            self.notice_job = None
+        if not (self.notice and self.news and SET["enabled"]):
+            return
+        im = wyglad.label([("big", self.notice, wyglad.URGENT)], wyglad.URGENT_LINE, k=self._scale(), h=46, thick=2.2)
+        self._put_bar(im, "notice", 48)
+        self.notice_job = self.root.after(seconds * 1000, self.hide_notice)
+
+    def hide_notice(self):
+        self.notice_job = None
+        self._clear("notice")
+
     def _news_parts(self):
         """What the bar says about a newer version and the colour of its frame: red only for an important one."""
         parts = [("new", f"Nowa wersja {self.news}")] if self.news else []
+        if parts and self.notice:                  # his words stand below, in their own frame
+            return parts, wyglad.URGENT_LINE
         if parts and self.urgent:
             return parts + [("text", "Ważna aktualizacja!", wyglad.URGENT)], wyglad.URGENT_LINE
         return parts, wyglad.GOLD_LINE
@@ -1779,7 +1826,7 @@ class Overlay:
 
     def draw_hud(self):
         self._clear("hud")
-        if not SET["show_hud"] or not SET["enabled"] or self.temple_on and SET["hud_place"] == "center":
+        if not SET["show_hud"] or not SET["enabled"] or (self.temple_on or self.console) and SET["hud_place"] == "center":
             return
         w, k = wyglad, self._scale()
         parts, line = self.money_parts()
@@ -1816,13 +1863,13 @@ class Overlay:
                       ("big", decimal(h.session_div), w.CREAM), ("icon", "divine"), ("sep",),
                       ("title", "Dziś", w.GOLD), ("thin", windows_pl(tc), w.MUTED),
                       ("big", decimal(td), w.CREAM), ("icon", "divine")], w.UP, k=self._scale(), h=42)
-        self._put_bar(im, "expo", 48)
+        self._put_bar(im, "expo", 100 if self.notice_job else 48)
         if self.expo_job:
             self.root.after_cancel(self.expo_job)
         self.expo_job = self.root.after(seconds * 1000, lambda: self._clear("expo"))
 
     def show_money(self):
-        """ALT+F8: the Expedition counter and where the earnings come from. The second press hides them."""
+        """ALT+[: the Expedition counter and where the earnings come from. The second press hides them."""
         if self.money_job:
             self.root.after_cancel(self.money_job)
             self.hide_money()
@@ -1839,10 +1886,38 @@ class Overlay:
             im = w.panel("Zarobek w tej sesji", rows, self._scale(), note, best=2)
         else:
             im = w.panel("Zarobek w tej sesji", [[("Otwórz skrzynię, żeby zacząć liczyć.", w.CREAM, "l")]], self._scale())
+        self.hide_days()
         self._clear("popup")                      # the ranking stands in the same place
         self._clear("money")
-        self._put_bar(im, "money", 100)
+        self._put_bar(im, "money", 152 if self.notice_job else 100)
         self.money_job = self.root.after(12000, self.hide_money)
+
+    def show_days(self):
+        """ALT+]: the earnings day by day. The second press hides them."""
+        if self.days_job:
+            self.hide_days()
+            return
+        w = wyglad
+        days, week, all_ = self.money.summary()
+
+        def row(name, total, sold, seconds, color):
+            return [(name, color, "l"), (signed(total), w.GREEN if total > -.05 else w.DOWN, "r"), ("icon", "divine"),
+                    (decimal(total / seconds * 3600) + " / h" if seconds >= 300 else "", w.CREAM, "r"),
+                    (play_time(seconds), w.MUTED, "r"), ("sprzedane " + signed(sold) if sold >= .05 else "", w.MUTED, "l")]
+        days = [d for d in days if abs(d[1]) >= .05 or d[2] >= .05 or d[3] >= 300]
+        rows = [row(f"{d.day:02}.{d.month:02} " + ("pon.", "wt.", "śr.", "czw.", "pt.", "sob.", "niedz.")[d.weekday()], *v, w.CREAM)
+                for d, *v in days[:10]]
+        if len(days) > 1:
+            rows += [row("Ostatnie 7 dni", *week, w.GOLD), row("Razem", *all_, w.GOLD)]
+        self._popup("Zarobek dzień po dniu", rows or [[("Jeszcze nic. Otwórz skrzynię i zagraj chwilę.", w.CREAM, "l")]],
+                    "Sprzedane liczą się osobno, nie wchodzą do zarobku." if any(d[2] >= .05 for d in days) else None, seconds=20)
+        self.days_job = self.root.after(20000, self.hide_days)
+
+    def hide_days(self):
+        if self.days_job:
+            self.root.after_cancel(self.days_job)
+            self.days_job = None
+            self._clear("popup")
 
     def hide_money(self):
         self.money_job = None
@@ -1902,7 +1977,8 @@ class Overlay:
         self._popup("Najlepsze nagrody", rows, None if rows else "Pusto. Otwórz kilka okien z nagrodami.",
                     0 if rows else None)
 
-    def _popup(self, title, rows, note=None, best=None):
+    def _popup(self, title, rows, note=None, best=None, seconds=12):
+        self.hide_days()
         self._clear("popup")
         if self.money_job:                         # it stands in the same place
             self.root.after_cancel(self.money_job)
@@ -1913,7 +1989,7 @@ class Overlay:
         self._put(im, cx - im.width / 2, top + 64 * k, "popup")
         if self.popup_job:
             self.root.after_cancel(self.popup_job)
-        self.popup_job = self.root.after(12000, lambda: self._clear("popup"))
+        self.popup_job = self.root.after(seconds * 1000, lambda: self._clear("popup"))
 
     def draw_stash(self, info):
         """info: (game rect, tab, [(name, count, slot)]) or None to hide. Value of every stack, and the sum."""
@@ -1971,6 +2047,7 @@ class Overlay:
         import cv2
         import mss
         st = skrzynia.Stash(os.path.join(HERE, "ikony"), UA)
+        shop = skrzynia.Earnings(st.counts, st.icons)
         rect, rect_t, shown, asked = None, 0.0, None, 0.0
         with (getattr(mss, "MSS", None) or mss.mss)() as sct:
             while True:
@@ -1999,6 +2076,15 @@ class Overlay:
                         if img.shape[:2] != (skrzynia.H, skrzynia.W):
                             img = cv2.resize(img, (skrzynia.W, skrzynia.H),
                                              interpolation=cv2.INTER_AREA if k > 1 else cv2.INTER_CUBIC)
+                        money = shop.look(img)
+                        if money:
+                            if money[1]:
+                                self.money.shop(money[0])
+                            st.last = None
+                            if shown is not None:
+                                shown = None
+                                self.q.put(("stash", None))
+                            continue
                         tab, items, wait = st.look(img)
                         if st.full and self.prices.ex_rate:
                             t, counts, free_known = st.full
@@ -2097,7 +2183,7 @@ class Overlay:
     def watch_temple(self):
         import mss
         keeper = swiatynia.Watcher(os.path.join(HERE, "temple_zapis"))
-        rect, rect_t, shown = None, 0.0, False
+        rect, rect_t, shown, opened = None, 0.0, False, False
 
         def show(pictures, wait=False):
             nonlocal shown
@@ -2124,12 +2210,18 @@ class Overlay:
                         rect, rect_t = game_rect(), time.time()
                     if not (SET["enabled"] and SET["temple"] and rect) or self.covered:
                         keeper.forget()
+                        if opened:
+                            opened = False
+                            self.q.put(("console", False))
                         if shown:
                             show([])
                         continue
                     k = (rect[3] - rect[1]) / 1440
                     width = round((rect[2] - rect[0]) / k)
                     todo = keeper.step(lambda x, y, w, h: grab(x, y, w, h), width)
+                    if keeper.open != opened:
+                        opened = keeper.open
+                        self.q.put(("console", opened))
                     if todo == "hide":
                         if shown:
                             show([])
@@ -2150,13 +2242,14 @@ class Overlay:
     def watch_news(self):
         """Is there a newer version on GitHub? Asked at the start and then every NEWS_MIN minutes. The bar
         keeps the notice; without the bar the label goes away, so it comes back every time until you update."""
-        told, first = None, True
+        told, first, said = None, True, ""
         while True:
             tag = None
             try:
                 if SET["news"]:
                     release = self.prices._get(RELEASES)
                     tag = release["tag_name"].lstrip("v")
+                    self.notice = notice_of(release)
                     self.urgent = "ważna aktualizacja" in (release.get("name") or "").lower()
             except Exception as e:
                 print("Nie sprawdziłem nowej wersji:", e)
@@ -2167,13 +2260,13 @@ class Overlay:
                     time.sleep(.5)
                 self.q.put(("hello", tag))
             elif SET["news"] and newer(tag or told or VERSION, VERSION) and (
-                    newer(tag or VERSION, told or VERSION) or not SET["show_hud"]):
-                while self.covered:                # you would not see it now
+                    newer(tag or VERSION, told or VERSION) or not SET["show_hud"] or self.notice or said):
+                while self.covered or self.away:                # you would not see it now
                     time.sleep(3)
                 self.q.put(("news", tag or told))
             if tag and newer(tag, told or VERSION):
                 told = tag
-            first = False
+            first, said = False, self.notice
             time.sleep(NEWS_MIN * 60)
 
     def _draw(self, rows, message=None):
@@ -2406,11 +2499,13 @@ def start_tray(ov):
         Menu.SEPARATOR,
         Item(f"Ranking: top 5 nagród ({STATS_HOTKEY.upper()})", lambda i, it: ov.q.put(("ranking", None))),
         Item(f"Zarobek i licznik Expedition ({MONEY_HOTKEY.upper()})", lambda i, it: ov.q.put(("money", None))),
+        Item(f"Zarobek dzień po dniu ({DAYS_HOTKEY.upper()})", lambda i, it: ov.q.put(("days", None))),
         Item("Otwórz historię (Excel)", open_history),
         Item("Charmy: ile razy użyte", lambda i, it: ov.q.put(("charmstats", None))),
         Item("Charmy: wyzeruj licznik", lambda i, it: ov.charms.reset()),
         Item("Reset licznika", Menu(
             Item("Wyzeruj zarobek", lambda i, it: (ov.money.reset(), ov.q.put(("hud", None)))),
+            Item("Wyczyść zarobek z dni (zostanie kopia)", lambda i, it: ov.money.clear_days()),
             Item("Expedition: wyzeruj sesję", lambda i, it: (ov.history.reset_session(), ov.q.put(("hud", None)))),
             Item("Expedition: wyzeruj sesję i dzisiaj", lambda i, it: (ov.history.reset_today(), ov.q.put(("hud", None)))),
             Item("Expedition: wyczyść całą historię i ranking (zostanie kopia)",
@@ -2504,7 +2599,8 @@ def main():
                  (RUNES_HOTKEY, lambda: ov.q.put(("runemenu", time.time()))),
                  (SETTINGS_HOTKEY, lambda: ov.q.put(("settings", time.time()))),
                  (STATS_HOTKEY, lambda: ov.q.put(("ranking", None))),
-                 (MONEY_HOTKEY, lambda: ov.q.put(("money", None)))], ov.on_click)
+                 (MONEY_HOTKEY, lambda: ov.q.put(("money", None))),
+                 (DAYS_HOTKEY, lambda: ov.q.put(("days", None)))], ov.on_click)
     start_tray(ov)
     print(f"Gotowe. Ceny pokażą się same po otwarciu okna nagród ({HOTKEY.upper()} = ręcznie, "
           f"{TRADE_HOTKEY.upper()} = trade). Ustawienia: ikona herbacianego ludka przy zegarku.")

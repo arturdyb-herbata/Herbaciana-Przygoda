@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.6, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.11, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -34,7 +34,8 @@ UŻYWANIE
     SHIFT+F7 = wybór run do omijania
     SHIFT+F8 = okno ustawień
     ALT+F7   = ranking 5 najlepszych nagród (na 12 sekund)
-    ALT+F8   = skąd się wziął zarobek i licznik Expedition (na 12 sekund)
+    ALT+[    = skąd się wziął zarobek i licznik Expedition (na 12 sekund)
+    ALT+]    = zarobek dzień po dniu (na 20 sekund)
 - Ikona herbacianego ludka przy zegarku Windows (może być schowana pod strzałką ^):
   zwykły klik = okno ustawień, prawy przycisk = menu z rankingiem, historią i "Zakończ".
 
@@ -61,6 +62,9 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
 - Liczą się zakładki specjalne (te same, na których widać ceny). Zwykłych zakładek,
   unikatów, rare i waystone'ów program nie liczy. Gdy je sprzedasz, pieniądze pokażą się
   osobno jako "Sprzedane później" i nie zawyżają zarobku na godzinę.
+- Pieniądze ze sprzedaży u Ange: otwórz jej sklep na zakładce Earnings, zanim je wyjmiesz.
+  Program odczyta kwotę i po odłożeniu jej do skrzyni policzy ją jako "Sprzedane później".
+  Bez tego zgaduje: co najmniej 3 Divine naraz, do pół godziny po sprzedaży.
 - Zakupy i rzeczy wystawione na sprzedaż (od 0,5 Divine) nie odejmują się od zarobku.
   To, co jest łupem, a co sprzedażą, program zgaduje, więc czasem może się pomylić.
 - "pauza": stoisz w kryjówce albo mieście dłużej niż 5 minut albo masz AFK. Czas wtedy nie leci.
@@ -69,12 +73,15 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
   albo aktualizacja nic nie kasuje. Ręcznie: menu ikony -> "Reset licznika" -> "Wyzeruj zarobek".
 - Czas i pauzę program bierze z dziennika gry (logs/Client.txt). Czyta z niego tylko nazwy
   lokacji, AFK i kwestie handlarza. Rozmowy pomija i niczego nie wysyła.
+- ALT+] pokazuje zarobek dzień po dniu: ile, ile na godzinę i jak długo grałeś, do tego ostatnie
+  7 dni i razem. Dni są w pliku zarobek_dni.json. Na nową ligę wyczyścisz je w menu ikony:
+  "Reset licznika" -> "Wyczyść zarobek z dni" (zostanie kopia).
 - W ustawieniach: pasek pełny albo krótki, z lewej, na środku albo z prawej. Można go też wyłączyć.
 
 LICZNIK EXPEDITION I HISTORIA
 -----------------------------
 - Po kliknięciu nagrody pod paskiem na 6 sekund pojawia się licznik: ile okien i ile Divine
-  w tej sesji oraz dzisiaj. Sam go wywołasz przez ALT+F8.
+  w tej sesji oraz dzisiaj. Sam go wywołasz przez ALT+[.
 - Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
   i je zamkniesz, nic się nie dolicza.
 - Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
@@ -130,6 +137,7 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   z kłódką na koniec drogi, którego szkoda stracić, strzałka podnosi poziom pokoju.
 - Medalion Puhuarte (złota maska) losuje karty od nowa. Program każe najpierw położyć karty na drogę,
   a potem przelosować resztę. Kart od Architekta nie przelosuje.
+  Przy 6/6 medalionach poleca go nawet dla jednej karty, żeby zwolnić miejsce.
 - Medalion Hayoxi (kółko ze strzałek) losuje od nowa skarbiec z konsoli Architekta. Program wskaże
   najsłabszy: z tabletami albo z runami. Skarbce z walutą, unikatem i Lineage Support zostawia.
   Działa tylko przed wejściem do świątyni.
@@ -192,10 +200,13 @@ USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 ----------------------------------------------------
 - Każda zmiana zapisuje się od razu. Okno przesuniesz, łapiąc je w pustym miejscu.
   Zamyka je Esc, SHIFT+F8 albo "Zamknij".
+- Gdy gra jest wyłączona albo zminimalizowana, nakładka znika z ekranu i czeka w tle. Wraca razem z grą.
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
 - Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
   na pasku zarobku zostanie zielony napis "Nowa wersja". Przy wyłączonym pasku pokaże się w tym
   miejscu na 6 sekund i będzie wracać co 30 minut, aż zaktualizujesz.
+- Do nowej wersji może być dołączony czerwony komunikat od autora. Stoi pod paskiem przez minutę
+  i wraca co 30 minut, aż zaktualizujesz.
 - "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
 - "Strona programu" i "Pobierz nową wersję" w menu ikony: otwiera stronę programu.
 - Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny
