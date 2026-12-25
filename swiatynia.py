@@ -1307,6 +1307,10 @@ class Watcher:
             y = self.last[0].cards[self.last[1].reward][2]
             on = self.reader.glow(grab(CARD_X - 92, y - 60, 184, 120))
             same = on == (self.last[0].pick == self.last[1].reward)
+            if same and on and not self.last[1].steps:
+                # the game lights the cells up a moment after the click: look at the board until they are there
+                a, r = grab(0, 0, width, 1440), self.last[0].r
+                same = not any(not r[i] for i in self.reader.greens(a))
         if same and not medals and self.last and self.last[1].reward is None:
             # a medallion was used, or a description lies over them: look once, then wait for something new
             if self.skip is not None and self._same(self.skip, now, width)[1]:
