@@ -24,7 +24,7 @@ NAMES = {"P": "Path", "G": "Guardhouse", "TB": "Transcendent Barracks", "LB": "L
          "C": "Commander's Chamber", "A": "Depot", "B": "Bronzeworks", "D": "Dynamo", "S": "Spymaster's Study",
          "Y": "Prosthetic Research", "F": "Surgeon's Ward", "W": "Workshop", "L": "Chamber of Souls",
          "T": "Thaumaturge's Laboratory", "CR": "Crimson Hall", "Z": "Altar of Sacrifice", "V": "Sealed Vault",
-         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "M4": "Puhuarte", "M5": "Hayoxi", "O": "medalion", "?": "nieznany pokój"}
+         "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "M4": "Puhuarte", "M5": "Hayoxi", "M6": "Zantipi", "O": "medalion", "?": "nieznany pokój"}
 # the vaults of the Architect, by the number of the picture (names of the icons from the game files)
 VAULTS = {0: "z tabletami", 1: "z Lineage Support", 2: "z walutą", 3: "z runami", 4: "z unikatem", 5: "z wyjmowaniem run",
           6: "Desert", 7: "Forest", 8: "Swamp"}
@@ -285,7 +285,7 @@ class Reader:
             for x in (a.shape[1] - 225, a.shape[1] - 81):
                 y = 732 + 144 * j
                 name, score = self._name(g, x, y)
-                if name in ROOMS + ("M1", "M2", "M3", "M4", "M5") and score > .66:
+                if name in ROOMS + ("M1", "M2", "M3", "M4", "M5", "M6") and score > .66:
                     out.append((name, x, y))
         return out
 
@@ -899,6 +899,10 @@ def special(b, end, p):
         if poor:
             i = min(poor)[2]
             out.append((draw_, i, f"na skarbiec {VAULTS[b.vaults[i]]}"))
+    # Zantipi: one more random Waystone modifier (more danger, more reward). His choice, so only when a place is needed
+    more = find("M6")
+    if more is not None and b.held >= 6 and not b.active:
+        out.append((more, None, "+1 mod: trudniej, więcej łupu"))
     to_arch = p.goal is not None and p.goal[0] == "X"
     if star is not None and p.done and to_arch and not b.plus:
         out.append((star, p.goal[1], "na pole Architekta, przed walką"))
