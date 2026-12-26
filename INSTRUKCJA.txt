@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.12, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.14, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -128,6 +128,11 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   pokoju zasłania pola i program wtedy czeka.
 - Po walce z Architektem otwórz jego konsolę. Program każe najpierw kliknąć kartę klucza
   (Royal Access Chamber), a potem pokaże, na którym zielonym polu ją położyć.
+- Druga karta od Architekta: program wskaże najlepszą. W ustawieniach ("Nagroda Architekta w Temple")
+  wybierasz, na czym Ci zależy:
+    Lineage = skarbiec z Lineage Support, potem Terraforming: Forest, potem waluta i unikat,
+    waluta  = Kishara's Vault, potem skarbiec z Lineage Support i z unikatem.
+  Forest daje więcej Lineage tylko wtedy, gdy masz na atlasie Forest Mastery z opcją Lineage Gems.
 - Gdy zabraknie kart na klucz, buduje samą drogę do Atziri tak, żeby w następnym runie było
   do klucza jak najbliżej. Wtedy klucza nie ruszaj.
 - Sacrifice Room niszczy pokój na końcu łańcucha. Program pokaże czerwone pole, gdy usunięcie

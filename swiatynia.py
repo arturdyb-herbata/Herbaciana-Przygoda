@@ -26,7 +26,14 @@ NAMES = {"P": "Path", "G": "Guardhouse", "TB": "Transcendent Barracks", "LB": "L
          "T": "Thaumaturge's Laboratory", "CR": "Crimson Hall", "Z": "Altar of Sacrifice", "V": "Sealed Vault",
          "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "M4": "Puhuarte", "M5": "Hayoxi", "O": "medalion", "?": "nieznany pokój"}
 # the vaults of the Architect, by the number of the picture (names of the icons from the game files)
-VAULTS = {0: "z tabletami", 1: "z Lineage Support", 2: "z walutą", 3: "z runami", 4: "z unikatem", 5: "z wyjmowaniem run"}
+VAULTS = {0: "z tabletami", 1: "z Lineage Support", 2: "z walutą", 3: "z runami", 4: "z unikatem", 5: "z wyjmowaniem run",
+          6: "Desert", 7: "Forest", 8: "Swamp"}
+# the cards of the Architect besides the key, the best first: for Lineage Support gems (Forest counts with the atlas
+# passive Forest Mastery) or for currency
+REWARDS = {"lineage": (1, 7, 2, 4, 8), "waluta": (2, 1, 4, 8, 7), "": ()}
+WANT = "lineage"                           # set by the program from the settings
+CARD = {1: ("Skarbiec z Lineage Support", "gem na pewno"), 7: ("Terraforming: Forest", "więcej Lineage*"), 2: ("Kishara's Vault", "skrzynie z walutą"),
+        4: ("Skarbiec z unikatem", "drugi wybór"), 8: ("Terraforming: Swamp", "drugi wybór")}
 POOR = (0, 3)                              # worth drawing again with Hayoxi's medallion, the worst first
 ROOMS = ("G", "TB", "LB", "C", "A", "B", "D", "S", "Y", "F", "W", "L", "T", "CR", "Z", "V")
 
@@ -185,6 +192,13 @@ class Reader:
         p = p.reshape(-1, 3).mean(0)
         return bool(p[0] > 30 and p[0] - p[1] > 22 and p[1] - p[2] < 8)
 
+    @staticmethod
+    def fire(a):
+        """Is any room vanishing just now? (a bright red block; the red key and the lines of power are much smaller)"""
+        mid = a.shape[1] // 2
+        p = a[80:1200:2, mid - 640:mid + 640:2]
+        return int(((p[..., 0] > 170) & (p[..., 1] < 70) & (p[..., 2] < 70)).sum()) > 60
+
     def _sides(self, a, x, y, t=(.30, .36), lit=False):
         """Open sides of a path whose centre is at (x, y)."""
         m = 0
@@ -285,6 +299,7 @@ class Reader:
         b = Board()
         b.scores, b.width = {}, a.shape[1]
         b.cards = self.cards(a, g)
+        b.kinds = [self._vault(g, CARD_X, y) if c in ("O", "?") else None for c, _, y in b.cards]
         b.pick = next((n for n, (_, _, y) in enumerate(b.cards) if self.chosen(a, y)), None)
         # The Sacrifice Room card and some medallions light up rooms that already lie on the board. One lit room
         # alone is only the preview of a card under the mouse.
@@ -309,7 +324,8 @@ class Reader:
                 n += any(self._lane(a, x, y, du, dv, q) for q in (.27, .3, .33)) or any(
                     self._gold(a, x + dx * q, y + dy * q) for q in (.36, .39, .42))
             plain = self._plain(g, x, y) or self._power(a, x, y)
-            if n < 3 and not (plain and self._floor(a, x, y) and self._floor(a, x, y - 8)):
+            if n < 3 and not (plain and self._floor(a, x, y) and self._floor(a, x, y - 8)) and not (
+                    n == 2 and not plain and self._name(g, x, y)[1] > .9):   # a lit room with a thin frame, a sure icon
                 continue
             m = self._sides(a, x, y)
             if self._ghost(a, x, y):
@@ -376,6 +392,7 @@ class Board:
         self.cards, self.medals, self.held, self.width = [], [], 0, 2560
         self.plus, self.slots, self.head = False, set(), None
         self.active = False                # inside a running temple: medallions with rooms do not work there
+        self.kinds = []                    # card: which vault it is
         self.vaults = {}                   # cell: which vault lies there (read only when Hayoxi's medallion is here)
         self.shut = False                  # red "Close Temple": no moves until the temple is closed
         self.locks = set()                 # cells with the padlock: they survive the next closing of the temple
@@ -386,7 +403,7 @@ class Board:
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.shut, b.no, b.active, b.vaults, b.locks = self.shut, self.no, self.active, self.vaults, self.locks
+        b.shut, b.no, b.active, b.vaults, b.locks, b.kinds = self.shut, self.no, self.active, self.vaults, self.locks, self.kinds
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
@@ -728,6 +745,7 @@ class Plan:
         self.crowd = False                 # it also makes room, because there are 6
         self.wait = False                  # the key lies, but this run will not reach Atziri: do not join it
         self.bad = []                      # cells where a vault of the Architect would stand in the way
+        self.best = None                   # (card, which vault): the best reward besides the key
         self.reward = None                 # number of the key card in the console of the Architect
 
 
@@ -1011,9 +1029,10 @@ def reward(b, key, place=None):
     """The console of the Architect: six special cards. The key goes first."""
     k = next((n for n, (c, _, _) in enumerate(b.cards) if c == "K"), None)
     steps, bad = [], []
+    best = next(((n, v) for v in REWARDS.get(WANT, ()) for n, x in enumerate(b.kinds or ()) if x == v), None)
     if k is not None:
         title = "Najpierw klucz do Atziri"
-        note = "Potem, jeśli gra pozwoli, jeden dowolny skarbiec."
+        note = "Potem, jeśli gra pozwoli, jeden dowolny skarbiec." if best is None else "Drugą kartę połóż, jeśli gra pozwoli."
         if b.pick == k and b.greens:
             def score(t):
                 q = b.copy()
@@ -1022,7 +1041,7 @@ def reward(b, key, place=None):
                 return Need(q, t, True, True).all, near.all, near.key
             steps = [(k, min(b.greens, key=score))]
     elif key is not None:
-        title, note = "Klucz już stoi", "Połóż dowolny skarbiec na zielonym polu."
+        title, note = "Klucz już stoi", ("Połóż dowolny skarbiec" if best is None else "Połóż tę kartę") + " na zielonym polu."
         n0 = Need(b, key, True, True).all
         for t in range(N):                 # vaults lie at the edges
             if not b.r[t] and (uv(t)[0] == 9 or abs(uv(t)[1]) == 4):
@@ -1033,9 +1052,11 @@ def reward(b, key, place=None):
         if bad:
             note += "\nNie na czerwonym: zasłoni drogę do Atziri."
     else:
-        title, note = "Nagroda za Architekta", "Nie ma karty klucza: świątynia ma za niski poziom (75+). Weź skarbiec."
+        title, note = "Nagroda za Architekta", "Nie ma karty klucza: świątynia ma za niski poziom (75+)." + (" Weź skarbiec." if best is None else "")
+    if best and best[1] == 7:
+        note += "\n* gdy masz na atlasie Forest Mastery: Lineage Gems."
     p = Plan(title, steps, [], [], b, [], None, False, note)
-    p.main, p.reward, p.bad = b, k, bad
+    p.main, p.reward, p.bad, p.best = b, k, bad, best
     return p
 
 
@@ -1214,6 +1235,14 @@ def draw(b, p, width, k, now=None):
         order = []
     else:
         order = steps_of(b, p)
+    if p.best is not None:                 # what to take besides the key
+        c, v = p.best
+        n = "1" if p.reward is None else "2"
+        place(w.number(k, n, p.reward is None), (CARD_X + 124) * k, b.cards[c][2] * k)
+        if p.reward is None:
+            place(w.frame(k, 166, 142, gold), CARD_X * k, b.cards[c][2] * k)
+        rows.append([("num", n, gold if n == "1" else grey), (CARD[v][0], w.CREAM if n == "1" else w.MUTED, "l"),
+                     (CARD[v][1], w.GOLD if n == "1" else w.MUTED, "l")])
     # the numbers stay the same whatever he clicks: only the arrow moves
     order = [(n, s) for n, s in enumerate(order, 1)]
     first = next((x for x in order if x[1][0] == now), order[0] if order else None)
@@ -1294,6 +1323,8 @@ class Watcher:
     def forget(self):
         self.sig = self.wait = self.board = self.last = self.skip = None
         self.tries = 0
+        self.twice = None                  # the board seen a moment ago
+        self.quiet, self.waits = None, 0   # [board, how many times the same] while the temple falls apart
         self.away = False                  # the advice is hidden for now
         self.no, self.good, self.doubt = set(), set(), None    # what the green cells of the game told us
         self.now = None                    # the card he has clicked
@@ -1512,9 +1543,20 @@ class Watcher:
         b = self.reader.look(rgb)
         bad = self.reader.hidden(rgb, b)
         old = self.board
+        # after "Close Temple" the cards come first and the rooms vanish one by one, in red light: wait for the end
+        burns = self.reader.fire(rgb)
+        if burns or old is not None and old.shut and not b.shut:
+            self.quiet = self.quiet or [None, 0]
         if old is not None and old.shut != b.shut:
             old = self.board = self.last = self.sig = None        # opened or closed: everything from the start
             self.tries = 0
+        if self.quiet is not None:
+            now = b.r[:], b.m[:]
+            self.quiet = [now, self.quiet[1] + 1 if now == self.quiet[0] and not burns else 0]
+            self.waits += 1
+            if self.quiet[1] < 5 and self.waits < 60:
+                return None
+            self.quiet, self.waits = None, 0
         self.tries += 1
         if old is not None and self.last and self.last[1].reward is None and not any(c[0] in ("K", "O") for c in b.cards):
             # while the window is open the board changes only by the cards and medallions you use
@@ -1544,10 +1586,24 @@ class Watcher:
                     if self.tries < 6 or bad > 2:
                         return None
             elif new and len(new) in (cards, cards + max(0, medals)) and cards >= 0:
+                now = b.r[:], b.m[:]       # sparks of a card just laid can hide a side of the road: look twice
+                if now != self.twice and self.tries < 6:
+                    self.twice = now
+                    return None
                 q = old.copy()             # what is hidden now was seen before
                 q.fixed, q.seen = old.fixed, old.seen
                 for i in new:
                     q.r[i], q.m[i] = b.r[i], b.m[i]
+                for i in range(N):         # a road opens towards the card laid next to it; its sides never close
+                    if q.r[i] == "P" == b.r[i]:
+                        q.m[i] |= b.m[i]
+                paths = [c[1] for c in old.cards if c[0] == "P"]
+                for c in b.cards:
+                    if c[0] == "P" and c[1] in paths:
+                        paths.remove(c[1])
+                here = [i for i in new if b.r[i] == "P"]
+                if len(paths) == len(here) == 1:
+                    q.m[here[0]] |= paths[0]               # this card we have seen well
                 for i in range(N):         # a room can change next to a new one
                     if old.r[i] and b.r[i] in ROOMS:
                         q.r[i] = b.r[i]

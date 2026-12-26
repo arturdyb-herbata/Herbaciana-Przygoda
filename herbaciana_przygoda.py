@@ -41,7 +41,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.12"
+VERSION = "1.9.14"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -80,6 +80,7 @@ DEFAULTS = {
     "charms": True,         # licznik użyć charmów
     "stash": True,          # ceny w skrzyni
     "temple": True,         # podpowiedzi w Temple
+    "temple_want": "lineage",  # nagroda Architekta: lineage / waluta / "" (bez podpowiedzi)
     "hud_place": "center",  # pasek zarobku: left / center / right
     "hide_covered": True,   # chowaj nakładkę, gdy inne okno zasłania grę
     "news": True,           # powiadom o nowej wersji
@@ -1072,6 +1073,7 @@ class SettingsMenu(RuneMenu):
                 on("show_hud", "Pasek zarobku", "na górze ekranu")]),
             (0, "Ceny", [
                 pick("sell_factor", "Cena sprzedażowa", [(v, f"{v * 100:.0f}%") for v in (.7, .8, .85, .9, 1.0)]),
+                pick("temple_want", "Nagroda Architekta w Temple", [("lineage", "Lineage"), ("waluta", "waluta"), ("", "bez podpowiedzi")]),
                 pick("low_volume_div", "Gwiazdka, gdy obrót poniżej", [(v, f"{v:g} Div") for v in (.1, .3, 1.0, 3.0)])]),
             (1, "Zachowanie", [
                 on("hide_covered", "Chowaj pod innymi oknami", "gdy na przykład przeglądarka zasłoni grę"),
@@ -2216,6 +2218,9 @@ class Overlay:
                         if shown:
                             show([])
                         continue
+                    if swiatynia.WANT != SET["temple_want"]:
+                        swiatynia.WANT = SET["temple_want"]
+                        keeper.forget()
                     k = (rect[3] - rect[1]) / 1440
                     width = round((rect[2] - rect[0]) / k)
                     todo = keeper.step(lambda x, y, w, h: grab(x, y, w, h), width)
