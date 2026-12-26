@@ -304,7 +304,10 @@ class Zarobek:
         if now - self.deal >= SALE_SEC:
             return False
         cash, one = n in CASH, self.price(n)
-        gone = [(o, o[1] * (self.price(o[0]) or 0)) for o in self.out if o[0] != n and (cash or o[0] in CASH)]
+        # first it leaves the stash, then he talks to the trader, then the payment comes: without the talk in between
+        # it is loot laid next to something he has just taken out
+        gone = [(o, o[1] * (self.price(o[0]) or 0)) for o in self.out
+                if o[0] != n and (cash or o[0] in CASH) and o[2] <= self.deal]
         gone = [g for g in gone if g[1] > 0][-10:][::-1]
         came = [d] + [r[1] for r in reversed(self.rises) if r[0] == n and now - r[2] < 180]
         for k in range(1, min(len(came), 6) + 1):
