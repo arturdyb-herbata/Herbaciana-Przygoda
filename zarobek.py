@@ -17,7 +17,8 @@ STALE = 1800          # played seconds without a look into the stash
 BIG = 0.5             # Divine: a bigger fall is a purchase or an offer, not a loss
 SALE = 3.0            # Divine: cash that comes at once after a sale
 SALE_SEC = 1800
-CASH = ("Divine Orb", "Exalted Orb")
+CASH = ("Divine Orb", "Exalted Orb", "Chaos Orb")
+EMPTY = 1.5           # seconds: a slot is empty only when it stays so; icons of a tab just opened come one by one
 AREA = re.compile(r'Client \d+\] Generating level \d+ area "([^"]+)"')
 SOLD = re.compile(r"Client \d+\] (?:Ange: (?:Sold it!|I have a buyer!|Good news)|: Trade accepted\.)")
 DEAL = re.compile(r"Client \d+\] (?:Ange: |: Trade accepted\.)")
@@ -90,9 +91,10 @@ class Zarobek:
         self.path, self.price = path, price
         self.lock = threading.RLock()
         self.last = None                      # the previous picture of the stash: (tab, counts, free known)
+        self.gone, self.seen = {}, {}         # (tab, thing) -> since when it looks empty; tab -> the last look
         self.idle, self.sale, self.deal = False, 0.0, 0.0     # deal: the last talk with the trader
         self.now, self.base, self.alive = {}, {}, 0.0
-        self.saved = 0.0
+        self.saved, self.start, self.wait_empty = 0.0, 0.0, EMPTY
         self.earn, self.due = {}, {}          # money still in the shop; money taken from it, not yet in the stash
         self.earn_at, self.earn_last = 0.0, None
         self.days_path, self.days = days_path, {}      # day -> [earnings, sold, seconds of play]
@@ -111,7 +113,21 @@ class Zarobek:
                     setattr(self, k, d[k])
         except Exception:
             pass
+        self.repair(path[:-5] + "_poprawka.json")
         self.check_break(time.time())
+
+    def repair(self, path):
+        """A correction by hand, read once at the start: {"from", "to": times, "drop": things wrongly taken for bought
+        or sold then, "add": [[item, quantity, time]]}. The program saves its own file all the time, so nobody else can."""
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+            os.replace(path, path[:-5] + "_wczytana.json")
+            for pile in (self.out, self.rises):
+                pile[:] = [o for o in pile if not (o[0] in d["drop"] and d["from"] <= o[2] <= d["to"])]
+            self.out += [list(o) for o in d["add"]]
+        except Exception:
+            pass
 
     # ---------- session ----------
     def new(self, keep=False):
@@ -231,6 +247,10 @@ class Zarobek:
         with self.lock:
             same = self.last == (tab, counts, free_known)
             self.last = (tab, dict(counts), free_known)
+            before, self.seen[tab] = self.seen.get(tab, now), now
+            if now - before > 3:              # not looked at in the meantime: it could go any time since then
+                self.gone = {k: t for k, t in self.gone.items() if k[0] != tab}
+                self.start = before
             if not same:
                 return False
             first = tab not in self.base
@@ -247,6 +267,15 @@ class Zarobek:
                     if n not in new and n not in fixed:
                         new[n] = 0
             changed = first
+            wait = False
+            for n, q in new.items():
+                if q == 0 and have.get(n):    # really gone, or only not drawn yet?
+                    wait |= now - self.gone.setdefault((tab, n), now) < self.wait_empty
+                else:
+                    self.gone.pop((tab, n), None)
+            if wait:                          # all the changes together, so that a payment meets what was given for it
+                return False
+            moves = []
             for n, q in new.items():
                 if n not in have:             # the slot was hidden until now, or a new thing in a free slot
                     base[n] = have[n] = q if n in fixed or base.get("?") else 0
@@ -254,7 +283,10 @@ class Zarobek:
                 if d:
                     changed = True
                     have[n] = q
-                    self.move(n, d, now)
+                    moves.append((n, d))
+            since, self.start = self.start or before, 0.0
+            for n, d in sorted(moves, key=lambda m: m[1] > 0):      # first what went, then what came for it
+                self.move(n, d, now, since)
             if free_known:
                 base.pop("?", None)
             self.read_at, self.read_played = now, self.played
@@ -262,7 +294,7 @@ class Zarobek:
                 self.save()
             return changed
 
-    def move(self, n, d, now):
+    def move(self, n, d, now, since=None):
         """Something came or went: loot, a sale, a purchase, or only moved to another place?"""
         one = self.price(n)
         if one is None:
@@ -278,7 +310,12 @@ class Zarobek:
                         q -= t
                 pile[:] = [r for r in pile if r[1] > 0]
             if q * one >= BIG:
-                self.out.append([n, q, now])
+                if n not in CASH and (since or now) <= self.deal:      # sold from a tab opened only after the payment?
+                    for r in self.rises:
+                        if r[0] in CASH and r[2] >= self.deal and .6 * q * one <= r[1] * self.price(r[0]) <= 1.2 * q * one:
+                            self.rises.remove(r)
+                            return
+                self.out.append([n, q, min(now, since or now)])      # it went between two looks
             return
         for o in reversed(self.out):                  # the same thing is back
             if o[0] == n and (abs(o[1] - d) <= .05 * d or now - o[2] < 180 and d <= o[1]):
@@ -286,6 +323,9 @@ class Zarobek:
                 if o[1] <= .05 * d:
                     self.out.remove(o)
                 return
+            if o[0] == n and now - o[2] < 30:         # back with something more
+                self.out.remove(o)
+                d -= o[1]
         v, paid = d * one, self.from_shop(n, d, now)
         if self.exchanged(n, d, now):
             return
@@ -307,7 +347,7 @@ class Zarobek:
         # first it leaves the stash, then he talks to the trader, then the payment comes: without the talk in between
         # it is loot laid next to something he has just taken out
         gone = [(o, o[1] * (self.price(o[0]) or 0)) for o in self.out
-                if o[0] != n and (cash or o[0] in CASH) and o[2] <= self.deal]
+                if o[0] != n and (cash or o[0] in CASH and now - o[2] < 900) and o[2] <= self.deal]
         gone = [g for g in gone if g[1] > 0][-10:][::-1]
         came = [d] + [r[1] for r in reversed(self.rises) if r[0] == n and now - r[2] < 180]
         for k in range(1, min(len(came), 6) + 1):
@@ -327,6 +367,12 @@ class Zarobek:
                 for o, _ in best[1]:
                     self.out.remove(o)
                 return True
+        # no such sum, but the trader has just taken these things and paid at least as much: the rest is a gain
+        late = [g for g in gone if now - g[0][2] < 900]
+        if cash and late and sum(g[1] for g in late) <= 1.15 * d * one:
+            for o, _ in late:
+                self.out.remove(o)
+            return True
         return False
 
     # ---------- result ----------
@@ -351,10 +397,11 @@ class Zarobek:
                     else:
                         goods += v
             sold = sum(q * (self.price(n) or 0) for n, q, _ in self.sold)
+            spent = sum(q * (self.price(n) or 0) for n, q, _ in self.out if n in CASH)      # cash taken out for good
             stale = self.played - self.read_played > STALE
             hours = (self.played if stale else self.read_played) / 3600
             total = cash + goods
-            return {"on": bool(self.base), "cash": cash, "goods": goods, "total": total, "sold": sold,
+            return {"on": bool(self.base), "cash": cash, "goods": goods, "total": total, "sold": sold, "spent": spent,
                     "rate": total / hours if hours >= 1 / 12 else None, "played": self.played,
                     "idle": self.idle, "stale": stale, "ago": now - self.read_at if self.read_at else None}
 

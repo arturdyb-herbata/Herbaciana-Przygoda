@@ -41,7 +41,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.15"
+VERSION = "1.9.16"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1882,7 +1882,10 @@ class Overlay:
         if r["on"]:
             rows = [[(name, color, "l"), (signed(v), w.GREEN if color == w.GOLD and v > -.05 else w.CREAM, "r"), ("icon", "divine")]
                     for name, v, color in (("Gotówka", r["cash"], w.MUTED), ("Towar po cenie z poe.ninja", r["goods"], w.MUTED),
-                                           ("Razem", r["total"], w.GOLD), ("Sprzedane później", r["sold"], w.MUTED))]
+                                           ("Razem", r["total"], w.GOLD), ("Sprzedane później", r["sold"], w.MUTED),
+                                           ("Wydane", -r["spent"], w.MUTED), ("Na czysto", r["total"] - r["spent"], w.GOLD))]
+            if r["spent"] > .05:
+                rows[4][1] = (rows[4][1][0], w.DOWN, "r")
             m = int(r["ago"] // 60)
             note = "Ostatni odczyt skrzyni: " + ("przed chwilą." if m < 1 else f"{m} min temu." if m < 60 else f"{m // 60} h {m % 60} min temu.")
             im = w.panel("Zarobek w tej sesji", rows, self._scale(), note, best=2)

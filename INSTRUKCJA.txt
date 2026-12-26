@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.15, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.16, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -81,7 +81,7 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
 LICZNIK EXPEDITION I HISTORIA
 -----------------------------
 - Po kliknięciu nagrody pod paskiem na 6 sekund pojawia się licznik: ile okien i ile Divine
-  w tej sesji oraz dzisiaj. Sam go wywołasz przez ALT+[.
+  w tej sesji oraz dzisiaj. Sam go wywołasz przez ALT+[. W oknie jest też „Wydane” (waluta, którą wyjąłeś i nie wróciła) i „Na czysto”.
 - Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
   i je zamkniesz, nic się nie dolicza.
 - Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
