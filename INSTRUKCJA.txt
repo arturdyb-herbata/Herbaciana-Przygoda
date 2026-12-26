@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.19, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.20, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -74,7 +74,8 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
 - Czas i pauzę program bierze z dziennika gry (logs/Client.txt). Czyta z niego tylko nazwy
   lokacji, AFK i kwestie handlarza. Rozmowy pomija i niczego nie wysyła.
 - ALT+] pokazuje zarobek dzień po dniu: ile, ile na godzinę i jak długo grałeś, do tego ostatnie
-  7 dni i razem. Dni są w pliku zarobek_dni.json. Na nową ligę wyczyścisz je w menu ikony:
+  7 dni i razem. Dzień kończy się o 4:00 rano, więc granie po północy liczy się do poprzedniego
+  dnia. Dni są w pliku zarobek_dni.json. Na nową ligę wyczyścisz je w menu ikony:
   "Reset licznika" -> "Wyczyść zarobek z dni" (zostanie kopia).
 - W ustawieniach: pasek pełny albo krótki, z lewej, na środku albo z prawej. Można go też wyłączyć.
 

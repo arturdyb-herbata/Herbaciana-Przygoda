@@ -41,7 +41,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.19"
+VERSION = "1.9.20"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -467,9 +467,10 @@ class History:
         return out
 
     def today(self):
-        d = datetime.date.today().strftime("%Y-%m-%d")
-        since = SET["today_reset"]
-        rows = [x for x in self._rows() if x[0] == d and f"{x[0]} {x[1]}" >= since]
+        d, h = zarobek.day_of(), f"{zarobek.DAY_START:02}:00:00"      # the day lasts until four in the morning
+        since = max(SET["today_reset"], f"{d} {h}")
+        end = f"{d + datetime.timedelta(days=1)} {h}"
+        rows = [x for x in self._rows() if since <= f"{x[0]} {x[1]}" < end]
         return len(rows), sum(x[5] for x in rows)
 
     def reset_session(self):

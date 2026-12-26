@@ -11,6 +11,7 @@ import re
 import threading
 import time
 
+DAY_START = 4         # the day ends at four in the morning: what is earned at night belongs to the evening before
 BREAK = 3600          # a longer break without the game starts a new session
 IDLE = 300            # seconds in a hideout or a town after which the time stops
 STALE = 1800          # played seconds without a look into the stash
@@ -23,6 +24,11 @@ AREA = re.compile(r'Client \d+\] Generating level \d+ area "([^"]+)"')
 SOLD = re.compile(r"Client \d+\] (?:Ange: (?:Sold it!|I have a buyer!|Good news)|: Trade accepted\.)")
 DEAL = re.compile(r"Client \d+\] (?:Ange: |: Trade accepted\.)")
 AFK = re.compile(r"Client \d+\] : AFK mode is now (ON|OFF)")
+
+
+def day_of(now=None):
+    """The day of play this moment belongs to."""
+    return datetime.date.fromtimestamp((now or time.time()) - DAY_START * 3600)
 
 
 def resting(area):
@@ -114,6 +120,7 @@ class Zarobek:
         except Exception:
             pass
         self.repair(path[:-5] + "_poprawka.json")
+        self.repair_days()
         self.check_break(time.time())
 
     def repair(self, path):
@@ -128,6 +135,37 @@ class Zarobek:
             self.out += [list(o) for o in d["add"]]
         except Exception:
             pass
+
+    def move_day(self, a, b, part=None):
+        """Moves [earnings, sold, seconds] from one day to another; the whole day when part is not given."""
+        have = self.days.get(a)
+        if have and a != b:
+            part = have[:] if part is None else part
+            there = self.days.setdefault(b, [0.0, 0.0, 0.0])
+            for i in range(3):
+                there[i] += part[i]
+                have[i] -= part[i]
+            if max(map(abs, have)) < 1e-6:
+                del self.days[a]
+
+    def repair_days(self):
+        """Days written after midnight by an older version, and a correction by hand, read once at the start:
+        {"move": [[from day, to day, [earnings, sold, seconds] or null]]}."""
+        before, today = json.dumps(self.days), day_of().isoformat()
+        for d in [d for d in self.days if d > today]:
+            self.move_day(d, today)
+        if self.days_path:
+            path = self.days_path[:-5] + "_poprawka.json"
+            try:
+                with open(path, encoding="utf-8") as f:
+                    moves = json.load(f)["move"]
+                os.replace(path, path[:-5] + "_wczytana.json")
+                for a, b, part in moves:
+                    self.move_day(a, b, part)
+            except Exception:
+                pass
+        if json.dumps(self.days) != before:
+            self.write(self.days_path, self.days)
 
     # ---------- session ----------
     def new(self, keep=False):
@@ -150,7 +188,7 @@ class Zarobek:
         r = self.result()
         new = [r["total"], r["sold"], self.read_played]
         if any(abs(a - b) > 1e-6 for a, b in zip(new, self.booked)):
-            day = self.days.setdefault(datetime.date.fromtimestamp(now or time.time()).isoformat(), [0.0, 0.0, 0.0])
+            day = self.days.setdefault(day_of(now).isoformat(), [0.0, 0.0, 0.0])
             for i in range(3):
                 day[i] += new[i] - self.booked[i]
             self.booked = new
@@ -170,7 +208,7 @@ class Zarobek:
         with self.lock:
             self.book(now)
             rows = [(datetime.date.fromisoformat(d), *v) for d, v in sorted(self.days.items(), reverse=True)]
-        week = datetime.date.fromtimestamp(now or time.time()) - datetime.timedelta(days=6)
+        week = day_of(now) - datetime.timedelta(days=6)
         add = lambda part: tuple(sum(r[i] for r in part) for i in (1, 2, 3))
         return rows, add([r for r in rows if r[0] >= week]), add(rows)
 
