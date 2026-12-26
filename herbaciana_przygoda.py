@@ -41,7 +41,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.11"
+VERSION = "1.9.12"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 

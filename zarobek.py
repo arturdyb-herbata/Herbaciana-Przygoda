@@ -287,11 +287,8 @@ class Zarobek:
                     self.out.remove(o)
                 return
         v, paid = d * one, self.from_shop(n, d, now)
-        for o in reversed(self.out if now - self.deal < SALE_SEC else []):     # exchanged: cash for goods, goods for cash
-            w = o[1] * (self.price(o[0]) or 0)
-            if o[0] != n and (o[0] in CASH or n in CASH) and v >= BIG and .6 * w <= v <= 1.2 * w:
-                self.out.remove(o)
-                return
+        if self.exchanged(n, d, now):
+            return
         if paid:
             self.sold.append([n, paid, now])
             d -= paid
@@ -300,6 +297,34 @@ class Zarobek:
             return
         if d > 0:
             self.rises.append([n, d, now])
+
+    def exchanged(self, n, d, now):
+        """Cash for goods or goods for cash: not a gain, the thing given away was counted before. One payment can be for
+        several things at once, and it can come to the stash in several stacks one after another."""
+        if now - self.deal >= SALE_SEC:
+            return False
+        cash, one = n in CASH, self.price(n)
+        gone = [(o, o[1] * (self.price(o[0]) or 0)) for o in self.out if o[0] != n and (cash or o[0] in CASH)]
+        gone = [g for g in gone if g[1] > 0][-10:][::-1]
+        came = [d] + [r[1] for r in reversed(self.rises) if r[0] == n and now - r[2] < 180]
+        for k in range(1, min(len(came), 6) + 1):
+            v = sum(came[:k]) * one
+            if v < BIG:
+                continue
+            best = None                               # (how many things, how far from the price, which)
+            for bits in range(1, 1 << len(gone)):
+                part = [g for b, g in enumerate(gone) if bits >> b & 1]
+                w = sum(g[1] for g in part)
+                low, high = (.6, 1.2) if len(part) == 1 else (.8, 1.15)
+                if low * w <= v <= high * w:
+                    this = len(part) > 1, abs(v / w - .95), len(part)
+                    if best is None or this < best[0]:
+                        best = this, part
+            if best:
+                for o, _ in best[1]:
+                    self.out.remove(o)
+                return True
+        return False
 
     # ---------- result ----------
     def result(self, now=None):

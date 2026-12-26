@@ -557,6 +557,7 @@ class Earnings:
         self.counts, self.icons = counts, icons
         self.tab, self.empty = _png(EARN_TAB), _png(EARN_EMPTY)
         self.key, self.was = None, None
+        self.names = {}                     # cell -> (picture, what it is)
         self.at = set()                     # cells with money in the last good picture
 
     def look(self, img):
@@ -571,15 +572,27 @@ class Earnings:
             return self.was                 # nothing has changed
         money, at, sure = {}, set(), bool(self.icons.img)
         gray = cv2.cvtColor(grid, cv2.COLOR_BGR2GRAY)
+        # all the cells at once: most of them are empty and lie exactly on the pattern
+        q = gray.reshape(11, self.STEP, 12, self.STEP).transpose(0, 2, 1, 3)[:, :, 8:60, 8:60].astype(np.float32)
+        e = self.empty.astype(np.float32) - self.empty.mean()
+        q = q - q.mean((2, 3), keepdims=True)
+        empty = (q * e).sum((2, 3)) / np.sqrt((q * q).sum((2, 3)) * (e * e).sum() + 1) > .6
         for r in range(11):
             for c in range(12):
+                if empty[r, c]:
+                    continue
                 cx, cy = c * self.STEP, r * self.STEP
                 cell = gray[cy:cy + self.CELL, cx:cx + self.CELL]
                 if cv2.minMaxLoc(cv2.matchTemplate(cell, self.empty, cv2.TM_CCOEFF_NORMED))[1] > .6:
                     continue
                 text = next(filter(None, (self.counts.read(img, ("", self.X + cx + d, self.Y + cy - 2, self.CELL, self.CELL))
                                           for d in (0, -1, 1))), "")
-                name = self.name(grid[cy:cy + self.CELL, cx:cx + self.CELL]) if text else None
+                name = None
+                if text:                    # the same thing as a moment ago? then its name is known
+                    old = self.names.get((r, c))
+                    if old is None or np.abs(old[0] - cell.astype(np.int16)).mean() > 4:
+                        old = self.names[r, c] = cell.astype(np.int16), self.name(grid[cy:cy + self.CELL, cx:cx + self.CELL])
+                    name = old[1]
                 if name:
                     at.add((r, c))
                 elif text or (r, c) in self.at:    # money that cannot be recognised or lies under a description;
@@ -608,6 +621,7 @@ class Stash:
         self.cache = {}                 # corner picture of a slot -> count
         self.free = {}                  # free slot -> (picture, item)
         self.checked = {}               # tab -> was it confirmed by icons
+        self.no, self.skipped = None, 0 # small picture of something that is not a tab we know
         self.full = None                # what is known for sure after look(): (tab, {name: count}, all free slots read)
 
     def look(self, img):
@@ -615,8 +629,13 @@ class Stash:
         items: [(name or None, count, slot)]. wait: a new item appeared in a free slot, so our
         own price must be taken off it before it can be recognised."""
         import cv2
-        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         self.full = None
+        if self.last is None:                   # a shop or another window: do not search the same picture all the time
+            small = img[::6, ::6, 1].astype(np.int16)
+            if self.no is not None and self.skipped < 12 and (np.abs(small - self.no) > 16).mean() < .003:
+                self.skipped += 1
+                return None, [], False
+        gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         for low in (self.low, FOLDER - self.low):
             tab, seen = self.tabs.find(gray[low:], self.last if low == self.low else None)
             if tab:
@@ -629,6 +648,7 @@ class Stash:
             self.free.clear()
             return tab, [], tab is not None     # next time: read it without the prices of the old tab
         if not tab:
+            self.no, self.skipped = small, 0
             return None, [], False
         img = img[low:]
         items, wait = [], False
