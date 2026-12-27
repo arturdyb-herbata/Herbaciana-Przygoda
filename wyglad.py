@@ -716,7 +716,7 @@ def pointer(a, b, k, color=(255, 207, 131)):
 
 
 # ---------- settings ----------
-def settings_window(k, sub_, groups, buttons, hot=None):
+def settings_window(k, sub_, groups, buttons, hot=None, corner=None):
     """groups: [(column 0/1, title, [("on", key, name, info, value) or ("pick", key, name, [(value, text)], value)])],
     buttons: [(text, action, main)]. Returns (picture, [((x0, y0, x1, y1), key, value)])."""
     def tall(items):
@@ -731,6 +731,11 @@ def settings_window(k, sub_, groups, buttons, hot=None):
     write(im, 108 * k, 74 * k, sub_, "r", round(20 * k), MUTED)
     rule(im, 34 * k, W - 34 * k, 106 * k, k)
     zones, y = [], [142, 142]
+    if corner:                                 # the update: (text, main?)
+        b = button(corner[0], k, corner[1], hot == ("update", None))
+        x, t = W - round(40 * k) - b.width, round(34 * k)
+        im.alpha_composite(b, (x, t))
+        zones.append(((x, t, x + b.width, t + b.height), "update", None))
     for col, title, items in groups:
         x, t = 40 + col * COL, y[col]
         write(im, x * k, t * k, title, "h", round(24 * k), GOLD)

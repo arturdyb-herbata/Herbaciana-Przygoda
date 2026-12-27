@@ -36,12 +36,13 @@ import webbrowser
 import numpy as np
 from PIL import Image
 
+import aktualizacja
 import skrzynia
 import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.22"
+VERSION = "1.9.23"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1093,7 +1094,7 @@ class SettingsMenu(RuneMenu):
                 pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
                 pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
         ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False), ("Zarobek po dniach", "days", False),
-            ("Strona programu", "page", False), ("Zamknij", "close", True)], self.hot)
+            ("Strona programu", "page", False), ("Zamknij", "close", True)], self.hot, self.ov.update_button())
         return im
 
     def paint(self, *_):
@@ -1119,6 +1120,9 @@ class SettingsMenu(RuneMenu):
         ov = self.ov
         if key == "close":
             self.close()
+        elif key == "update":
+            ov.update()
+            self.paint()
         elif key == "runes":
             self.close()
             ov.rune_menu()
@@ -1554,6 +1558,8 @@ class Overlay:
         self.money_job = None     # so does the window with the earnings
         self.bar_was = None       # what the bar says now
         self.menu = None          # rune menu window
+        self.updating = ""        # what the update is doing now (the text of its button)
+        self.say_job = self.repaint = None
         self.temple_on = False    # the advice in the Temple is on screen
         self.console = False      # the Temple Console is open, with or without advice
         self.news = None          # number of a newer version, when there is one
@@ -1683,6 +1689,15 @@ class Overlay:
             self.rune_menu(payload)
         elif kind == "msg":
             self._draw([], payload)
+        elif kind == "msg6":                       # a label of its own: prices do not wipe it
+            self.say(payload)
+        elif kind == "update":
+            if not self.repaint:                   # several steps at once are drawn once
+                self.repaint = self.root.after_idle(self._paint_menu)
+            try:
+                self.icon.update_menu()
+            except Exception:
+                pass
         elif kind == "hud":
             self.draw_hud()
         elif kind == "ranking":
@@ -1727,6 +1742,84 @@ class Overlay:
             self.icon.update_menu()
         except Exception:
             pass
+
+    def say(self, text, seconds=8):
+        g, k = game_rect(), max(.72, self._scale())
+        x, y = (g[0] - VX + 30, g[1] - VY + 90) if g else (30 - VX, 90 - VY)
+        self._clear("say")
+        self._label(x, y, [("bag",), ("text", text, wyglad.CREAM)], "say", wyglad.GOLD_LINE, k=k, h=42)
+        if self.say_job:
+            self.root.after_cancel(self.say_job)
+        self.say_job = self.root.after(seconds * 1000, lambda: self._clear("say"))
+
+    # ---------- update by one click ----------
+    def update_button(self):
+        """(text, main?) of the button in the settings and in the menu of the icon."""
+        if self.updating:
+            return self.updating, False
+        if self.news:
+            return f"Aktualizuj do {self.news}", True
+        return "Sprawdź aktualizację", False
+
+    def _paint_menu(self):
+        self.repaint = None
+        if isinstance(self.menu, SettingsMenu) and self.menu.win:
+            self.menu.paint()
+
+    def _updating(self, text):
+        self.updating = text
+        self.q.put(("update", None))
+
+    def update(self):
+        """The button: looks for a newer version, or downloads it, changes the files and starts the program again."""
+        if self.updating:
+            return
+        self.updating = "Sprawdzam..."
+        threading.Thread(target=self._update, args=(bool(self.news),), daemon=True).start()
+
+    def _update(self, install):
+        try:
+            try:
+                release = self.prices._get(RELEASES)
+                tag = release["tag_name"].lstrip("v")
+            except Exception as e:
+                raise aktualizacja.Problem("GitHub nie odpowiada. Spróbuj za chwilę.") from e
+            if not newer(tag, VERSION):
+                self.news = None
+                self.q.put(("msg6", f"Masz najnowszą wersję ({VERSION})."))
+                return
+            if not install:                        # only a check: the button changes to "Aktualizuj"
+                self.q.put(("news", tag))
+                return
+            self._updating("Pobieram...")
+            aktualizacja.prepare(release, UA, lambda n: self._updating(f"Pobieram {n}%"))
+            self._updating("Uruchamiam nową...")
+            self.q.put(("msg", f"Wersja {tag} pobrana. Nakładka zniknie na kilkanaście sekund."))
+            time.sleep(2)
+            self.charms.save()
+            self.money.save()
+            aktualizacja.launch()
+            try:
+                self.icon.stop()
+            except Exception:
+                pass
+            self.q.put(("quit", None))
+            time.sleep(8)
+            os._exit(0)                            # the window did not want to close
+        except aktualizacja.Problem as e:
+            self.q.put(("msg6", f"{e} Nic nie zmieniłem."))
+        except Exception as e:
+            print("Aktualizacja:", repr(e))
+            self.q.put(("msg6", "Aktualizacja się nie udała. Nic nie zmieniłem."))
+        finally:
+            self._updating("")
+
+    def after_update(self):
+        """The first start after an update says how it went."""
+        d = aktualizacja.result()
+        if d:
+            self.q.put(("msg6", f"Zaktualizowano do {d.get('version')}." if d.get("ok") else
+                        f"Nie zaktualizowałem do {d.get('version')}: {d.get('why')}."))
 
     def show_notice(self, seconds=60):
         """The words of the author, red, under the bar. They come back every NEWS_MIN minutes until you update."""
@@ -2475,6 +2568,7 @@ class Overlay:
         threading.Thread(target=self.watch_play, daemon=True).start()
         threading.Thread(target=self.watch_temple, daemon=True).start()
         threading.Thread(target=self.watch_news, daemon=True).start()
+        self.root.after(4000, self.after_update)
         self.root.mainloop()
 
 
@@ -2530,7 +2624,8 @@ def start_tray(ov):
         )),
         Item(f"Trade dla najlepszej nagrody ({TRADE_HOTKEY.upper()})", lambda i, it: ov.trade()),
         Menu.SEPARATOR,
-        Item(lambda i: f"Pobierz nową wersję {ov.news}" if ov.news else f"Strona programu (masz {VERSION})", lambda i, it: webbrowser.open(PAGE)),
+        Item(lambda i: ov.update_button()[0], lambda i, it: ov.update()),
+        Item(f"Strona programu (masz {VERSION})", lambda i, it: webbrowser.open(PAGE)),
         Item("Zakończ", quit_app),
     )
     icon = pystray.Icon("poe2overlay", img, f"Herbaciana Przygoda {VERSION}", menu)

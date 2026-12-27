@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.22, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.23, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -18,8 +18,8 @@ INSTALACJA (raz)
    Musi być 3.12. Inne wersje mogą zostać, start.bat sam znajdzie właściwą.
 2. Rozpakuj ten ZIP do dowolnego folderu.
 3. Kliknij dwa razy start.bat. Za pierwszym razem pobierze biblioteki.
-   Przy aktualizacji: podmień pliki z nowego ZIP-a i uruchom start.bat,
-   sam doinstaluje to, czego brakuje.
+   Aktualizacja: SHIFT+F8 i przycisk "Aktualizuj". Ręcznie też można: podmień pliki
+   z nowego ZIP-a i uruchom start.bat, sam doinstaluje to, czego brakuje.
 
 
 UŻYWANIE
@@ -216,7 +216,11 @@ USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 - Do nowej wersji może być dołączony czerwony komunikat od autora. Stoi pod paskiem przez minutę
   i wraca co 30 minut, aż zaktualizujesz.
 - "Powiadamiaj o nowej wersji": sprawdza przy starcie i co 30 minut. Sam nic nie pobiera.
-- "Strona programu" i "Pobierz nową wersję" w menu ikony: otwiera stronę programu.
+- "Sprawdź aktualizację" / "Aktualizuj do ..." (w rogu ustawień i w menu ikony): pobiera nową wersję
+  z GitHuba, sprawdza, czy paczka doszła cała, podmienia pliki programu i uruchamia go od nowa.
+  Trwa to zwykle kilkanaście sekund. Ustawienia, zarobek, historia i Twoje dźwięki zostają.
+  Gdy nowa wersja nie ruszy, sama wraca poprzednia. Stare pliki leżą w folderze aktualizacja_kopia.
+- "Strona programu" w menu ikony: otwiera stronę programu.
 - Ceny są pamiętane w ceny.json, więc program działa od razu po starcie, a świeże ceny
   dociągają się w tle.
 
