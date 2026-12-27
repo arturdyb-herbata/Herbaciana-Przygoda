@@ -6,6 +6,7 @@
 # All pixel positions are for game height 1440; the board is centred, the cards stick to the left edge.
 
 import os
+import time
 
 import numpy as np
 
@@ -407,6 +408,7 @@ class Board:
         self.shut = False                  # red "Close Temple": no moves until the temple is closed
         self.locks = set()                 # cells with the padlock: they survive the next closing of the temple
         self.no = set()                    # (cell, card, sides): places that the game did not light up
+        self.dead = {}                     # broken paths (a bug of the game): no path joins them, rooms do. cell: sides
         self.pick, self.greens, self.scores = None, [], {}  # which card is chosen and the cells the game lights up for it
 
     def copy(self):
@@ -414,7 +416,7 @@ class Board:
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
         b.shut, b.no, b.active, b.vaults, b.locks, b.kinds = self.shut, self.no, self.active, self.vaults, self.locks, self.kinds
-        b.on = self.on
+        b.on, b.dead = self.on, self.dead
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
 
@@ -439,6 +441,7 @@ NEEDS = {"P": "P", "G": "P C A S Y", "TB": "P C A S Y", "LB": "P C A S", "C": "P
          "CR": "P Z T", "Z": "P D CR T", "V": "P"}
 NEEDS = {k: set(v.split()) for k, v in NEEDS.items()}
 FAR = 60
+DARK = 1.2                                 # seconds without green light before we believe it
 
 
 def is_open(b, i, k):
@@ -504,6 +507,11 @@ def _commander(b, R, start, without):
     return False
 
 
+def holds(b, R, t, sides):
+    """Paths of the road that a path card with these open sides could join on cell t."""
+    return [j for k, j in enumerate(NB[t]) if j in R and b.r[j] == "P" and sides >> k & 1]
+
+
 def fits(b, R, t, card, sides=0):
     """Would the game let you put this card on cell t?"""
     if b.r[t] or (t, card, sides) in b.no:
@@ -514,6 +522,8 @@ def fits(b, R, t, card, sides=0):
         if j < 0 or not b.r[j]:
             continue
         if card == "P" and b.r[j] not in ROOMS and not (sides >> k & 1 and (b.r[j] == "P" or is_open(b, j, k ^ 1))):
+            continue
+        if card == "P" and j in b.dead:
             continue
         at.append(j)
         touch = touch or j in R
@@ -841,7 +851,7 @@ def _plan_for(b, hold=None):
         want = None, True
         goal, title = None, "Atziri w tym wejściu" if not cost else "Budujemy drogę do Atziri"
         note = f"Do Atziri zabraknie {cells_pl(cost)}." if cost else None
-    if cost and goal:                      # a longer row of rooms, or medallions, may close the gap right now
+    if goal and (cost or later is not None):   # a longer row of rooms, or medallions, may close the gap right now
         extra = cards + [(m, 0) for m, _, _ in b.medals]      # the ones without a room fit nowhere
         q = shortcut(b, extra, len(cards), goal[1], goal[0] == "K")
         if q:
@@ -1428,6 +1438,7 @@ class Watcher:
 
     def __init__(self, folder):
         self.folder, self.reader = folder, Reader()
+        self.dead = {}                     # broken paths, also after the console is closed
         self.drawn = []                    # (x, y, w, h) of our panel: do not look there
         self.open = False                  # is the console on the screen (also without any advice)
         self.forget()
@@ -1439,6 +1450,8 @@ class Watcher:
         self.quiet, self.waits = None, 0   # [board, how many times the same] while the temple falls apart
         self.away = False                  # the advice is hidden for now
         self.no, self.good, self.doubt = set(), set(), None    # what the green cells of the game told us
+        self.dark = None                   # (what, green, since when): the card is chosen and nothing is green
+        self.calm = 0                      # until when not to look for the missing light
         self.now = None                    # the card he has clicked
         self.learnt = set()                # (card, sides, green cells) already written to nauka.jsonl
 
@@ -1512,8 +1525,11 @@ class Watcher:
             if self.last and (self.doubt or not self.away) and self._check(grab, width):
                 self.away = True           # our own drawing may cover the light: look at the clean board
                 return "hide"
+            if self.dark:                  # nothing is lit yet: keep the board clean until we are sure
+                return None
             if not self.away and self.last:
-                self._learn(grab, width)
+                if self._learn(grab, width):
+                    return "again"
                 now = self._clicked(grab, width)
                 # nothing chosen any more: back to step 1 (medallions: our own frame lies on the measured place)
                 if now != self.now and (now is not None or self.now < len(self.last[0].cards)):
@@ -1530,12 +1546,12 @@ class Watcher:
         return "hide" if self.sig is not None else None
 
     @staticmethod
-    def _lit(grab, width, b, c):
-        """Is this card or medallion chosen in the game?"""
+    def _lit(grab, width, b, c, sure=False):
+        """Is this card or medallion chosen in the game? sure: not only the mouse over a card."""
         if c < len(b.cards):               # beside our own gold frames: the lit plate left of the card
             a = grab(225, b.cards[c][2] - 40, 60, 80).astype(np.float32)
             # median, not mean: a name in two lines (Commander's Chamber) reaches here with its gold letters
-            return float(np.median(a[..., 0] - a[..., 2])) > 1.5
+            return float(np.median(a[..., 0] - a[..., 2])) > (2.5 if sure else 1.5)     # mouse 2, chosen 3, both 5
         m = b.medals[c - len(b.cards)]     # the chosen medallion has a gold background: its upper right corner
         a = grab(m[1] - b.width + width + 44, m[2] - 56, 10, 10).astype(np.float32)
         return a[..., 0].mean() - a[..., 2].mean() > 20
@@ -1556,7 +1572,7 @@ class Watcher:
         """He clicked any card or medallion: write down which cells the game lights up. Only for learning the rules."""
         b, p = self.last
         if p is None or p.reward is not None:
-            return
+            return False
         allc = [c[:2] for c in b.cards] + [(m[0], 0) for m in b.medals]
         for c, (kind, m) in enumerate(allc):
             if not self._lit(grab, width, b, c):
@@ -1565,11 +1581,14 @@ class Watcher:
             green = [t for t in range(N) if self._green(a, t)]
             what = kind, m, tuple(green)
             if not green or what in self.learnt or len(self.learnt) > 40:
-                return
+                return False
             self.learnt.add(what)
+            fine = set()                   # a path we took for broken, and the game joins a card to it
+            if kind == "P":
+                held = [holds(b, reach(b), t, m) for t in green]
+                fine = {h[0] for h in held if len(h) == 1} & set(self.dead)
             try:
                 import json
-                import time
                 R = reach(b)
                 data = {"czas": time.strftime("%Y-%m-%d %H:%M:%S"), "karta": kind, "boki": m,
                         "zielone_gra": [uv(t) for t in green], "zielone_program": [uv(t) for t in range(N) if fits(b, R, t, kind, m)],
@@ -1582,7 +1601,13 @@ class Watcher:
                         f.write(json.dumps(data) + "\n")
             except Exception as e:
                 print("Nauka Temple:", e)
-            return
+            if fine:
+                self.dead = {j: v for j, v in self.dead.items() if j not in fine}
+                b.dead = dict(self.dead)
+                q = plan(b)
+                self.last = (b, q) if q else self.last
+            return bool(fine)
+        return False
 
     def _check(self, grab, width):
         """You clicked a card or a medallion: does the game light up the place from our advice? When not, count the
@@ -1602,22 +1627,52 @@ class Watcher:
                 continue
             a = grab(mid - 640, 130, 1280, 1140)
             green = {t for t in range(N) if not b.r[t] and self._green(a, t)}
+            ours = {t for t in range(N) if fits(b, R, t, kind, m)}
             if i in green:
                 self.good.add(what)
-                self.doubt = None
-            elif len(green) >= 2 and len(green & {t for t in range(N) if fits(b, R, t, kind, m)}) >= .6 * len(green):
+                self.doubt = self.dark = None
+            elif not green or len(green & ours) >= .6 * len(green):
+                if len(green) < 2 and (time.monotonic() < self.calm or c >= len(b.cards) or not self._lit(grab, width, b, c, True)):
+                    self.doubt = self.dark = None
+                    return False
                 if self.doubt != what:
-                    self.doubt = what
+                    self.doubt, self.dark = what, None
                     return True
-                self.doubt = None
-                self.no.add(what)
-                b.no = self.no
-                print("Temple: gra nie pozwala na", NAMES[kind], uv(i))
+                if len(green) < 2:         # little light: maybe it only comes, so look at it for a while
+                    now = time.monotonic()
+                    if self.dark is None or self.dark[:2] != (what, green):
+                        self.dark = what, green, now
+                        return False
+                    if now - self.dark[2] < DARK:
+                        return False
+                    if self.reader.hidden(grab(0, 0, width, 1440), b) > 2:     # a description lies over the board
+                        self.doubt = self.dark = None
+                        self.calm = now + 3
+                        return False
+                self.doubt = self.dark = None
+                self._refused(b, R, i, kind, m, green, ours)
                 q = plan(b)
                 self.last = (b, q) if q else self.last
             return False
-        self.doubt = None
+        self.doubt = self.dark = None
         return False
+
+    def _refused(self, b, R, i, kind, m, green, ours):
+        """The game does not light up cell i. For a path: which path of the road is broken? The one that lights up
+        nothing around it (seen in the game: a room that fell apart and became a path; only rooms join it)."""
+        print("Temple: gra nie pozwala na", NAMES[kind], uv(i))
+        if kind == "P":
+            lit = {j for t in green for j in holds(b, R, t, m)}
+            dead = [j for j in holds(b, R, i, m) if j not in lit]
+            if dead and len(dead) == len(holds(b, R, i, m)):
+                if not green:              # nothing is lit at all: every path that this card should join
+                    dead = {j for t in ours for j in holds(b, R, t, m)}
+                self.dead.update({j: b.m[j] for j in dead})
+                b.dead = dict(self.dead)
+                print("Temple: zepsute drogi", [uv(j) for j in dead])
+                return
+        self.no.add((i, kind, m))
+        b.no = self.no
 
     @staticmethod
     def _green(a, t):
@@ -1739,6 +1794,9 @@ class Watcher:
             self.last = b, self.last[1]    # nothing changed: the same advice, not a new one
             return self.last
         b.no = self.no
+        self.dead = {j: m for j, m in self.dead.items() if b.r[j] == "P" and not m & ~b.m[j]}
+        b.dead = dict(self.dead)
+        self.dark = None
         self.good, self.doubt, self.now = set(), None, None
         p = plan(b)
         self._save(rgb, b, p)
@@ -1748,7 +1806,6 @@ class Watcher:
     def _save(self, rgb, b, p):
         """Picture + what was read: for finding mistakes and learning the rules."""
         import json
-        import time
         from PIL import Image
         try:
             os.makedirs(self.folder, exist_ok=True)

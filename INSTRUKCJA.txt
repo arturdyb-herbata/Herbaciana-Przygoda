@@ -160,6 +160,9 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
 - Dymek z opisem karty może zasłonić planszę, podpowiedź zostaje na ekranie.
 - Kliknij kartę albo medalion: program porówna swoje pole z zielonymi polami gry. Gdy gra tam
   nie pozwala, sam policzy podpowiedź od nowa (na moment zniknie, żeby zobaczyć czystą planszę).
+  W grze zdarza się zepsuta droga: żadna ścieżka się do niej nie podłącza, a pokój tak. Gdy po
+  kliknięciu Path pole z podpowiedzi nie świeci na zielono, program poczeka sekundę i poprowadzi
+  inną drogą albo pokojami. Zapamięta takie miejsce, dopóki go nie wyłączysz.
 - W folderze "temple_zapis" zostaje 60 ostatnich plansz (obrazek i odczyt). Przydają się do
   poprawiania podpowiedzi, wysyłasz je tylko sam. Plik "nauka.jsonl" zapisuje, które
   pola gra podświetla po kliknięciu karty.
