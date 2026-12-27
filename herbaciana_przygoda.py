@@ -41,7 +41,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.20"
+VERSION = "1.9.21"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -174,6 +174,11 @@ def same_grade(a, b):
     return grade(a) == grade(b)
 
 
+# ten shards make one orb, so a shard is never worth more than a tenth of it
+SHARDS = {"regal shard": "regal orb", "transmutation shard": "orb of transmutation",
+          "chance shard": "orb of chance", "artificer's shard": "artificer's orb"}
+
+
 class Prices:
     def __init__(self):
         self.items = {}        # lower name -> value in divine
@@ -243,6 +248,9 @@ class Prices:
             for n, v, volume, change, i in d["rows"]:
                 k = n.lower()
                 items[k], names[k], vol[k], trend[k], ids[k] = v, n, volume, change, i
+        for shard, orb in SHARDS.items():      # almost nobody trades shards, so one odd offer makes the price
+            if shard in items and orb in items and items[shard] > items[orb] / 10:
+                items[shard], trend[shard] = items[orb] / 10, None
         for name, r in (("Divine Orb", 1.0), ("Exalted Orb", rate), ("Chaos Orb", crate)):
             if r:
                 items.setdefault(name.lower(), 1.0 / r)
