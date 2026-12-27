@@ -758,6 +758,7 @@ class Plan:
         self.bad = []                      # cells where a vault of the Architect would stand in the way
         self.woods = None                  # Terraforming: Forest on the board: (cell, cells still missing; 0 = reached)
         self.path = []                     # cards that lead to it
+        self.hold = None                   # "wait": do not join the Forest yet; "touch": this road has to touch it
         self.best = None                   # (card, which vault): the best reward besides the key
         self.reward = None                 # number of the key card in the console of the Architect
 
@@ -776,7 +777,29 @@ def shape(m):
 
 
 def _plan(b):
-    """The advice for this board and these cards, or None when there is nothing to say."""
+    """The advice. A Forest that the road touches is used up when the temple closes, so it is worth joining only in
+    the run that has the key and Atziri; until then the road stays away from it."""
+    p = _plan_for(b)
+    if p is None or not p.woods or p.woods[0] in b.on:
+        return p
+    if p.done and p.goal and p.goal[0] == "K" and p.goal[1] in reach(p.main):
+        return p
+    q, f = b.copy(), p.woods[0]
+    hold = [i for i in NB[f] if i >= 0 and not q.r[i] and i != BOSS]
+    for i in hold:
+        q.r[i] = "O"
+    z = _plan_for(q, hold)
+    if p.done and not z.done or Need(q, None if p.goal is None or p.goal[0] == "K" else p.goal[1], p.goal is None or p.goal[0] == "K").all >= FAR:
+        z = _plan_for(b, [])               # no other way to the goal: the goal goes first
+    end = z.board.copy()
+    end.r[f] = "K"
+    z.hold = "touch" if f in reach(end) else "wait"
+    return z
+
+
+def _plan_for(b, hold=None):
+    """The advice for this board and these cards, or None when there is nothing to say. hold: cells kept empty around
+    a Forest that must not be joined yet."""
     cards = [(c, m) for c, m, _ in b.cards]
     key = b.r.index("K") if "K" in b.r else None
     arch = b.r.index("X") if "X" in b.r else None
@@ -833,12 +856,14 @@ def _plan(b):
     used = {c for c, _ in steps}
     main = end
     # the Forest works only when the road reaches it: now if the spare cards are enough, else a piece of the way
-    woods, path, end = forest(b, end, cards, used, want, later, closed, True)
-    used |= {c for c, _ in path}
+    woods, path = None, []
+    if hold is None:
+        woods, path, end = forest(b, end, cards, used, want, later, closed, True)
+        used |= {c for c, _ in path}
     more, end = forward(end, cards, used, *want, later=later, closed=closed)
     used |= {c for c, _ in more}
-    if woods and woods[1]:
-        woods, path, end = forest(b, end, cards, used, want, later, closed, False)
+    if hold is not None or woods and woods[1]:
+        woods, path, end = forest(b, end, cards, used, want, later, closed, False, hold)
         used |= {c for c, _ in path}
     # Puhuarte's medallion draws the cards again: first lay the road, then change the ones that would go to the side
     rest = [c for c, (kind, _) in enumerate(cards) if c not in used and kind in NEEDS]
@@ -924,10 +949,10 @@ def special(b, end, p):
     return out
 
 
-def forest(b, end, cards, used, want, later, closed, whole):
+def forest(b, end, cards, used, want, later, closed, whole, hold=None):
     """Terraforming: Forest gives more Lineage Support gems, but only when the road reaches it. Returns
     ((cell, cells still missing) or None, steps, board). whole: only a way that gets there with the cards you have.
-    Never at the cost of the main road or of the way to the key."""
+    Never at the cost of the main road or of the way to the key. hold: only bring the road closer, never touch it."""
     there = [i for i, v in b.vaults.items() if v == 7] if WANT == "lineage" else []
     if not there:
         return None, [], end
@@ -942,7 +967,7 @@ def forest(b, end, cards, used, want, later, closed, whole):
         return Need(q, *want).all <= road and (later is None or Need(opened(q, closed), later, True, True).all <= key)
     best = None
     for f in there:
-        q = end.copy()
+        q = opened(end, hold or ())
         q.r[f] = "K"                       # a goal to touch: any room or an open path joins it
         n = Need(q, f, False).all
         if n >= FAR:
@@ -956,11 +981,18 @@ def forest(b, end, cards, used, want, later, closed, whole):
                     break
         elif spare_:
             c, st, x = search(q, [cards[i] for i in spare_], f, False)
+            while hold is not None and st and not c:        # the last cards would join it: leave them out
+                st, x = st[:-1], q
+                for i, t in st:
+                    x = put(x, t, *cards[spare_[i]])
+                c = Need(x, f, False).all
             if 0 < c < n and harmless(x):
                 cost, steps, z = c, [(spare_[i], t) for i, t in st], x
         if best is None or cost < best[0][1]:
             z = z.copy()
             z.r[f] = "O"
+            for i in hold or ():
+                z.r[i] = z.r[i] or "O"
             best = (f, cost), steps, z
     return best
 
@@ -1224,7 +1256,7 @@ def steps_of(b, p):
     out = []
     if p.cut:
         out.append((p.cut[0], p.cut[1], f"zniszcz {NAMES[b.r[p.cut[1]]]}", "cut", True))
-    for group, main, text in ((p.steps, True, "główna droga"), (p.path, True, "droga do Forest"), (p.more, True, "druga droga do przodu"),
+    for group, main, text in ((p.steps, True, "główna droga"), (p.path, True, "w stronę Forest, bez łączenia" if p.hold else "droga do Forest"), (p.more, True, "druga droga do przodu"),
                               (p.side, False, "z boku, na osłonę"), (p.burn, False, "zwolni miejsce na nowy")):
         for c, i in group:
             what = text
@@ -1287,8 +1319,9 @@ def draw(b, p, width, k, now=None):
         place(w.frame(k, 140, 120, color), x, y)
     if p.woods:
         x, y = at(p.woods[0])
-        place(w.frame(k, 140, 120, w.GREEN), x, y)
-        place(w.label([("text", "!! Forest: więcej Lineage !!", w.GREEN)], w.GREEN, k, h=36), x, y + 80 * k)
+        color, text = ((240, 86, 66), "Forest: jeszcze nie łącz") if p.hold else (w.GREEN, "!! Forest: więcej Lineage !!")
+        place(w.frame(k, 140, 120, color), x, y)
+        place(w.label([("text", text, (255, 150, 130) if p.hold else w.GREEN)], color, k, h=36), x, y + 80 * k)
     for i in p.bad:
         place(w.frame(k, 126, 108, (240, 86, 66)), *at(i))
     rows, gold, grey, red = [], (255, 207, 131), (132, 148, 170), (240, 86, 66)
@@ -1352,7 +1385,10 @@ def draw(b, p, width, k, now=None):
         rows.append([("num", str(n), grey), ("potem " + ("medalion " if c >= len(b.cards) else "") + NAMES[kind], w.MUTED, "l"), (what, w.MUTED, "l")])
     if len(order) > 2:
         rows.append([("num", "+", grey), (f"i jeszcze {len(order) - 2}", w.MUTED, "l")])
-    if p.woods:
+    if p.woods and p.hold:
+        rows.insert(0, [("num", "!", red), ("Forest na planszy", (255, 150, 130), "l"), (
+            "ta droga go połączy, innej nie ma" if p.hold == "touch" else "jeszcze nie łącz", (255, 150, 130), "l")])
+    elif p.woods:
         n = p.woods[1]
         rows.insert(0, [("num", "!!", w.GREEN), ("Forest na planszy", w.GREEN, "l"), (
             "działa: więcej Lineage" if not n and not p.path else "podłącz: więcej Lineage" if not n else
@@ -1369,7 +1405,8 @@ def draw(b, p, width, k, now=None):
         if b.vaults and all(v is not None for v in b.vaults.values()):
             note = "\n".join(t for t in (note, "Hayoxi: skarbce masz dobre, nie losuj.") if t)
     if p.woods:
-        note = "\n".join(t for t in (note, "Forest działa, gdy masz Forest Mastery: Lineage Gems.") if t)
+        note = "\n".join(t for t in (note, "Forest podłącz dopiero w wejściu z kluczem i Atziri, inaczej się przepali." if p.hold else
+                                     "Forest działa, gdy masz Forest Mastery: Lineage Gems.") if t)
     if p.goal:                             # the name goes to the side with no card on it
         x, y = at(p.goal[1])
         busy = {i for _, i in p.steps + p.path + p.more + p.side + p.burn} | {i for i in range(N) if b.r[i]}
