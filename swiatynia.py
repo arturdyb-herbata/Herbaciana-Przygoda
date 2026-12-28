@@ -597,6 +597,11 @@ def _spread(b, start):
     return d
 
 
+def _door(b):
+    """Empty cells where the road to Atziri ends: her door, or the cells next to a loose room that lies there."""
+    return [BOSS] if not b.r[BOSS] else [j for j in NB[BOSS] if j >= 0 and not b.r[j]] if BOSS not in reach(b) else []
+
+
 class Need:
     """How many empty cells still separate the road from the goals ("key" = a cell to touch, boss = BOSS)."""
     def __init__(self, b, key, boss, paths=False):
@@ -613,7 +618,8 @@ class Need:
         kd = key is None or key in R
         bd = not boss or (BOSS in R and is_open(b, BOSS, 0))
         dk = None if kd else _spread(b, [j for j in NB[key] if j >= 0 and not b.r[j]])
-        db = None if bd else _spread(b, [BOSS] if not b.r[BOSS] else [])
+        # a room can already lie at Atziri's door without a road to it: then the road has to come next to it
+        db = None if bd else _spread(b, _door(b))
         self.key = 0 if kd else min(map(int.__add__, s, dk)) - 1
         self.boss = 0 if bd else min(map(int.__add__, s, db)) - 1
         if kd or bd:
@@ -708,7 +714,7 @@ def chains(b, cards, used, goal, free, longest=5):
     """Rows of cards from the road to a goal (key cell number, or BOSS = Atziri's door).
     Returns [(medallions, length, steps, board)], the cheapest first."""
     R = reach(b)
-    ends = {BOSS} if goal == BOSS else {j for j in NB[goal] if j >= 0 and not b.r[j]}
+    ends = set(_door(b)) if goal == BOSS else {j for j in NB[goal] if j >= 0 and not b.r[j]}
     if (goal == BOSS and BOSS in R) or (goal != BOSS and goal in R):
         return [(0, 0, [], b)]
     out = []
@@ -1051,7 +1057,7 @@ def _ways(b, goal, boss):
     n = Need(b, goal, boss, True)
     if not n.all:
         return 0, 0
-    to = [j for j in NB[goal] if j >= 0 and not b.r[j]] if goal is not None else [BOSS] if not b.r[BOSS] else []
+    to = [j for j in NB[goal] if j >= 0 and not b.r[j]] if goal is not None else _door(b)
     d = _spread(b, to)
     low = min((d[i] for i in n.front), default=FAR)
     return n.all, -sum(d[i] == low for i in n.front)
@@ -1172,7 +1178,7 @@ def forward(b, cards, used, key, boss, later=None, closed=()):
     n0 = Need(b, key, boss).all
     while left:
         R = reach(b)
-        to = [_spread(b, [BOSS] if not b.r[BOSS] else [])]
+        to = [_spread(b, _door(b))]
         if key is not None:
             to.append(_spread(b, [j for j in NB[key] if j >= 0 and not b.r[j]]))
         if later is not None and BOSS in R:            # the road to Atziri is ready: now towards the key
