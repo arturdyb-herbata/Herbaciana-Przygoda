@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.23, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.27, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -215,6 +215,10 @@ USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 - Każda zmiana zapisuje się od razu. Okno przesuniesz, łapiąc je w pustym miejscu.
   Zamyka je Esc, SHIFT+F8 albo "Zamknij".
 - Gdy gra jest wyłączona albo zminimalizowana, nakładka znika z ekranu i czeka w tle. Wraca razem z grą.
+- "Włączaj razem z grą" (domyślnie wyłączone): program włącza się sam, gdy ruszy Path of Exile 2,
+  i zamyka się około 20 sekund po zamknięciu gry. Żeby to działało, z Windowsem startuje mały plik
+  razem_z_gra.py. Co 3 sekundy sprawdza tylko, czy jest okno gry, i nic nie wysyła. Po wyłączeniu
+  opcji sam znika. Jeśli zamkniesz program ręcznie, wróci dopiero przy następnym włączeniu gry.
 - "Chowaj pod innymi oknami": gdy przeglądarka albo folder zasłoni grę, nakładka znika.
 - Po starcie w rogu pojawia się kurs Divine i Twoja wersja. Gdy na GitHubie jest nowsza,
   na pasku zarobku zostanie zielony napis "Nowa wersja". Przy wyłączonym pasku pokaże się w tym

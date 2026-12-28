@@ -37,12 +37,13 @@ import numpy as np
 from PIL import Image
 
 import aktualizacja
+import razem_z_gra
 import skrzynia
 import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.26"
+VERSION = "1.9.27"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -85,6 +86,7 @@ DEFAULTS = {
     "hud_place": "center",  # pasek zarobku: left / center / right
     "hide_covered": True,   # chowaj nakładkę, gdy inne okno zasłania grę
     "news": True,           # powiadom o nowej wersji
+    "with_game": False,     # włączaj i wyłączaj program razem z grą
     "ver": 2,               # wersja ustawień (nie zmieniaj)
     "avoid": ["Bloodletting"],  # runy do omijania (menu Shift+F7)
     "today_reset": "",      # od kiedy liczyć "Dziś" (ustawia reset licznika)
@@ -1094,7 +1096,8 @@ class SettingsMenu(RuneMenu):
                 pick("low_volume_div", "Gwiazdka, gdy obrót poniżej", [(v, f"{v:g} Div") for v in (.1, .3, 1.0, 3.0)])]),
             (1, "Zachowanie", [
                 on("hide_covered", "Chowaj pod innymi oknami", "gdy na przykład przeglądarka zasłoni grę"),
-                on("news", "Powiadamiaj o nowej wersji", f"sprawdza co {NEWS_MIN} minut")]),
+                on("news", "Powiadamiaj o nowej wersji", f"sprawdza co {NEWS_MIN} minut"),
+                on("with_game", "Włączaj razem z grą", "i wyłączaj, gdy zamkniesz Path of Exile 2")]),
             (1, "Pasek i alarm", [
                 pick("bar_short", "Pasek zarobku", [(False, "pełny"), (True, "krótki")]),
                 pick("hud_place", "Miejsce paska", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
@@ -1138,6 +1141,8 @@ class SettingsMenu(RuneMenu):
         elif key in ("ranking", "charmstats", "days"):
             self.close()
             ov.q.put((key, None))
+        elif key == "with_game" and not razem_z_gra.turn(val):
+            ov.q.put(("msg6", "Windows nie pozwolił tego zmienić. Nic nie zmieniłem."))
         else:
             SET.set(key, val)
             if key == "volume":
@@ -1583,6 +1588,8 @@ class Overlay:
         self.born = time.time()
         self.menu_ready = 0.0     # when the window with runes was opened or closed
         self._cover()
+        self.leaver = razem_z_gra.Leaver()
+        self._leave()
         self.root.after(3000, self.write_diag)
         self.draw_hud()
         self.root.after(100, self._poll)
@@ -1635,6 +1642,21 @@ class Overlay:
                 pass
         self.root.after(500, self._cover)
 
+    def _leave(self):
+        """Option "Razem z grą": closes the program some time after the game."""
+        busy = bool(self.updating or self.menu and self.menu.win)        # not in the middle of an update or of the settings
+        if self.leaver.step(razem_z_gra.game_on(), busy, time.monotonic()) and SET["with_game"]:
+            print("Gra zamknięta, zamykam program.")
+            self.charms.save()
+            self.money.save()
+            try:
+                self.icon.stop()
+            except Exception:
+                pass
+            self.q.put(("quit", None))
+            return
+        self.root.after(2000, self._leave)
+
     def write_diag(self):
         """diagnostyka.txt: everything needed to find out why labels are not visible."""
         lines = [f"Herbaciana Przygoda {VERSION}, Python {sys.version.split()[0]}, Windows {platform.version()}",
@@ -1653,7 +1675,7 @@ class Overlay:
             lines.append(f"Nakładka: ({r.left}, {r.top}, {r.right}, {r.bottom})")
         except Exception as e:
             lines.append(f"Nakładka: {e}")
-        lines.append("Ustawienia: " + ", ".join(f"{k}={SET[k]}" for k in ("enabled", "show_hud", "charms", "stash", "temple")))
+        lines.append("Ustawienia: " + ", ".join(f"{k}={SET[k]}" for k in ("enabled", "show_hud", "charms", "stash", "temple", "with_game")))
         try:
             with open(os.path.join(HERE, "diagnostyka.txt"), "w", encoding="utf-8") as f:
                 f.write("\n".join(lines) + "\n")
@@ -2704,12 +2726,16 @@ def main():
     be_gentle()
     remove_autostart()
     if already_running():
+        if razem_z_gra.QUIET in sys.argv:
+            return
         message_box("Program już działa. Szukaj ikony herbacianego ludka przy zegarku (może być pod strzałką ^).")
         return
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(2)
     except Exception:
         pass
+    if SET["with_game"] or razem_z_gra.registered():       # moved folder, or settings that got lost
+        razem_z_gra.turn(SET["with_game"])
     global VX, VY, VW, VH
     VX, VY, VW, VH = virtual_screen()
     prices = Prices()
