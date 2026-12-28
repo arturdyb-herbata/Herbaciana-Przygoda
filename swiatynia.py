@@ -6,6 +6,7 @@
 # All pixel positions are for game height 1440; the board is centred, the cards stick to the left edge.
 
 import os
+import re
 import time
 
 import numpy as np
@@ -36,6 +37,7 @@ WANT = "lineage"                           # set by the program from the setting
 CARD = {1: ("Skarbiec z Lineage Support", "gem na pewno"), 7: ("Terraforming: Forest", "więcej Lineage*"), 2: ("Kishara's Vault", "skrzynie z walutą"),
         4: ("Skarbiec z unikatem", "drugi wybór"), 8: ("Terraforming: Swamp", "drugi wybór")}
 POOR = (0, 3)                              # worth drawing again with Hayoxi's medallion, the worst first
+OTHER = ("BOSS", "okno", "okno2", "okno3", "plus", "klodka")      # pictures that are not rooms or medallions
 ROOMS = ("G", "TB", "LB", "C", "A", "B", "D", "S", "Y", "F", "W", "L", "T", "CR", "Z", "V")
 
 
@@ -71,9 +73,14 @@ class Reader:
         from PIL import Image
         import cv2
         self.icons, self.window, self.plus, self.vaults, self.lock = [], {}, None, [], None
-        for f in sorted(os.listdir(ART)):
+        files = {}                         # name -> file; Windows or a browser can leave a copy: "G(1).png", "G - Kopia.png"
+        for f in sorted(os.listdir(ART), key=lambda f: (len(f), f)):
+            name, end = os.path.splitext(f)
+            name = re.split(r"[ (]", name)[0]
+            if end.lower() == ".png" and (name in NAMES or name in OTHER or name[:1] == "O" and name[1:].isdigit()):
+                files.setdefault(name, f)      # the shortest name is the original
+        for name, f in sorted(files.items()):
             a = np.asarray(Image.open(os.path.join(ART, f)).convert("RGB"))
-            name = os.path.splitext(f)[0]
             if name.startswith("okno"):
                 self.window[name] = _gray(a)
                 continue
