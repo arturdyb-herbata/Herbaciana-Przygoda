@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.33"
+VERSION = "1.9.34"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -563,6 +563,9 @@ def find_game():
             if buf.value.strip() in ("Path of Exile 2", "Path of Exile") or cls.value == "POEWindowClass":
                 r = wt.RECT()
                 u.GetWindowRect(hwnd, ctypes.byref(r))
+                c, at = wt.RECT(), wt.POINT(0, 0)        # in a window: the picture alone, without its frame and title
+                if u.GetClientRect(hwnd, ctypes.byref(c)) and u.ClientToScreen(hwnd, ctypes.byref(at)) and c.right > 400:
+                    r.left, r.top, r.right, r.bottom = at.x, at.y, at.x + c.right, at.y + c.bottom
                 if r.right - r.left > 400 and r.bottom - r.top > 300:
                     found.append((cls.value == "POEWindowClass", (r.left, r.top, r.right, r.bottom), hwnd))
             return True
@@ -1571,6 +1574,7 @@ class Overlay:
         self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div, DAYS_FILE)
         self.xp = doswiadczenie.Xp(XP_FILE)
         self.xp_bar = doswiadczenie.Bar()
+        self.xp_card = doswiadczenie.Card()
         self.xp_was = None        # what the bar of experience says now
         self.resting = False      # AFK, in a hideout or in a town: this is not the time of a map
         self.expo_job = None      # the Expedition counter disappears by itself
@@ -2003,7 +2007,7 @@ class Overlay:
         if lvl == 100:
             return *head, [("title", "Najwyższy poziom", w.GOLD)], line
         if r["left"] is None:
-            wait = ("liczę tempo" + ("" if short else ", zagraj chwilę")) if lvl or short else "poziom pokażę po awansie"
+            wait = "liczę tempo" + ("" if short else ", zagraj chwilę") if lvl else "naciśnij C" + ("" if short else ", odczytam poziom")
             return *head, parts + [sep, ("thin", wait, w.MUTED)], line if r["hurt"] else w.LINE
         pace = doswiadczenie.million(r["pace"]) if r["pace"] else decimal(r["part"] * 100) + "%"
         parts += [sep, ("big", pace, w.CREAM), ("thin", "/ h", w.MUTED), sep]
@@ -2031,6 +2035,17 @@ class Overlay:
         x = min(mid - im.width / 2, mid + 235 * k - im.width)
         self._put(im, x, g[3] - VY - 27 * k - im.height, "xp")
 
+    def _xp_card(self, sct, rect):
+        """The player has opened the window of the character: its name and level are there."""
+        try:
+            shot = sct.grab(self.xp_card.area(rect))
+            got = self.xp_card.look(np.frombuffer(shot.rgb, np.uint8).reshape(shot.height, shot.width, 3), ocr_lines)
+            if got and self.xp.seen_card(*got):
+                self.xp.save()
+                self.q.put(("msg", f"Mam Twoją postać: {self.xp.me}, poziom {self.xp.level}"))
+        except Exception as e:
+            print("Okno postaci:", repr(e))
+
     def watch_xp(self):
         """The bar of experience and the lines about levels and deaths in the log (background thread)."""
         import mss
@@ -2055,6 +2070,7 @@ class Overlay:
                         p = self.xp_bar.read(np.frombuffer(shot.rgb, np.uint8).reshape(shot.height, shot.width, 3))
                         missed = 0 if p is not None else missed + 1
                         self.xp.step(now, dt, self.resting, p, events)
+                        self._xp_card(sct, rect)
                         mine = self.xp.me, tuple(self.xp.mine())
                         if mine != names:
                             names = mine

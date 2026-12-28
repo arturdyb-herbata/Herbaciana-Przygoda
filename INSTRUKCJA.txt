@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.33, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.34, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -92,8 +92,8 @@ PASEK DOŚWIADCZENIA
   Po 10 minutach bez doświadczenia zaczyna liczyć od nowa. Czas do następnego poziomu to też czas na mapach.
 - Procent odczytuje z ekranu, a poziom z dziennika gry (logs/Client.txt): bierze z niego tylko wiersze
   o awansie, śmierci i o tym, że ktoś dołączył do obszaru. Niczego nie wysyła.
-- Po zmianie postaci może nie znać poziomu ("?") do pierwszego awansu. Możesz ją wtedy wybrać:
-  menu ikony -> "Moja postać (pasek doświadczenia)".
+- Gdy nie zna poziomu ("?"), otwórz na 3 sekundy okno postaci (klawisz C). Program odczyta z niego nick i poziom,
+  nie trzeba czekać na awans. To samo po zmianie postaci. Postać możesz też wybrać: menu ikony -> "Moja postać (pasek doświadczenia)".
 
 LICZNIK EXPEDITION I HISTORIA
 -----------------------------

@@ -2,6 +2,7 @@
 # Procent czytamy z paska na dole ekranu, poziom z dziennika gry (Client.txt). Z dziennika bierzemy tu tylko
 # wiersze o awansie, śmierci i o tym, że ktoś dołączył do obszaru (po tym poznajemy, które postacie są cudze).
 
+import difflib
 import json
 import os
 import re
@@ -99,6 +100,82 @@ class Bar:
             return None                          # something lies over it
         p = end / len(row)
         return 1.0 if p > .999 else float(p)
+
+
+# ---------- the window of the character (C) ----------
+TITLE = ("iVBORw0KGgoAAAANSUhEUgAAAFgAAAAPCAAAAABFdVenAAAE/klEQVQ4EQXBCVAVZQAA4P33Pt6yz7fQA0HIC02tUSadSk0nFMOmZ41G02gOoi"
+         "E6mAd4khgEaRpqHoPjMSXNlKbicKgzeYE6ZmNFKDoMStxyPN+1b98e/159H7jkMKRDUxIhxUVZQxT9MRAldRUHFIG5/HTAsqaYiSA4bFs8JHjF"
+         "C4NsWCQGCfDYLTBBm1FHvFBEoxQPHC0iajhk5agIdQK0qcla+x/3xWFhYvJMytOLGOLLcZpljw6jKulQZMQiGNPiJBIKfiAw1gsWw0ZI3BswYp"
+         "SUPBKFbpNKeUrSMYvEACJ7Q1iCPmATOBjBY8d/2jEzBWveOvpoIqoDGydjLtpRCUvVRCEW5qELNWWMQ/0MFqZR2iJewtEhhUMp1Iholi1jGCog"
+         "EdQW7T4BJOCG9YI0whiI6nUltUkOxwafHM2T0LTXLfm+xmeIuEwMds0HEU5vQgAiTOMQAE3aCfw3A4e6gwy1dKCvpE5ui7hjKAVhmt9QHQWf0m"
+         "0CPClF4UIm6IWZuYWIQ+gEVbd4Y1O9VwfdHxd+QZM6+O1YA8ljxtDiOblHHh2fLfvjWHC75OfxCKKV+1dkDLdUrukb63lYV8zfXfTOGn3789ad"
+         "HZ9vfqOM2z8x3ANCV1c8TLWYiJzA2ubOm3d4FOmZW7waMmh07a3dOV4SGVi4bGvPp5mVWEjHqdLawiIH399ZpUA3bMCnv9r2eO/5eIS016JVLD"
+         "Dubzo0q33Vj+IoFQxVHAtCnTMISOugtOkGj4P+2ZvzdZK6e0psrRWxUPhDX2nE59tmqDjZU5xxsSGpd/nBDNO2TdqKUMNNh+tTXppx67UjjEL/"
+         "m/dDljr95Gu6A0Lrzv0zBlIaQRjQLqtbwhC2UVNS6IxwO6ZPXVEzH6qh7A92Pjh5YFSMJ7FDes7SopyruxtTFZuI0TrimI376kWcUlcNzusbte"
+         "vvgu8WXf6zklBoEDxcXjOfkiiEQSTXrjsNXqD0Z2/JR7Su3Hng5pvVmO5fglBdRQUWi4LAZ5PEZu7XG0U1M3UHsVlVJvFr5VddBmvmI6eC17Nb"
+         "C9K1/lPTLCEIuh59NPesieIya9muPbevuADWl1WYB+kTA18xFysupCtDy7NKLn//zbs4wv1+6SjXnFc1OSezPIZGeQCgGW2uqk0xiOBG5IwK/H"
+         "LOt/OONVULhgd0BnKfVvowhY0gpwsP3av1cEbf+xtWtsdt2D4NhPMydofU3Kxiq7a6YgGpbfhkoSPlk9XnDm7xMTrd0u2zwfXy+uQQlL62DpM9"
+         "+lBxhW943/PjqSp4JodWDxasi5ho45UDR+5WT7Lct7ZkbYpdayh7y1Sqz38590XJ1LKEwJnGdQuaTu+bBZize9Yve1wFFqQ9CeRNsM3q83vnuA"
+         "Pd2/p8SY/W3juxMjveLn9WOg481RX8l+vqWFIKLlwaQrl4Ka3VEAgGC7jGBfU2I25MSKUSPCbS7092S0DEkWCE9ihWh417GQKhpW7OHmMjg3qU"
+         "lVyeQZX08HHmX8G3wQVX+2zIBvoRVkjgO3res6V7KRymGvpkwAShjVks6bC2Q2I80J2wrVJxrBZTXZLbdIgIpIBFcEOsKmCGAqFJ44CgBzyKhS"
+         "WDE1hXopvkB6N48gz5gTCl91q8miLKEU3EBG5EZtJR0+Q9mok5mEFEZRu6CD3RpdjAAZ1JLjroinWEJ4T1eERKHwaYNr6FSooPWaDzf0F/jiuU"
+         "GBvYAAAAAElFTkSuQmCC")
+LEVEL = re.compile(r"\b.{0,2}evel\s*([0-9OQIl|SB]{1,3})\b", re.I)
+DIGITS = str.maketrans("OoQqIil|SsBb", "000011115588")
+
+
+class Card:
+    """The window of the character has its name and level at the top; it opens on the left side of the screen."""
+
+    def __init__(self):
+        self.title, self.last, self.done = None, None, False
+
+    def area(self, rect):
+        k = (rect[3] - rect[1]) / 1440
+        return {"left": rect[0], "top": rect[1], "width": round(640 * k), "height": round(215 * k)}
+
+    def is_open(self, img):
+        """img: RGB from area(). Where the word "Character" is, in pixels of a screen 1440 high, or None."""
+        import base64
+        import cv2
+        if self.title is None:
+            self.title = cv2.imdecode(np.frombuffer(base64.b64decode(TITLE), np.uint8), 0)
+        a = cv2.resize(cv2.cvtColor(img, cv2.COLOR_RGB2GRAY), (320, 108), interpolation=cv2.INTER_AREA)
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(a[25:62, 160:285], self.title, cv2.TM_CCOEFF_NORMED))
+        return (2 * (x + 160), 2 * (y + 25)) if score > .7 else None
+
+    def look(self, img, ocr):
+        """(name, level) once for every opening of the window, after two equal readings; otherwise None.
+        ocr: a function that takes a picture and gives [(text, x, y, w, h)]."""
+        at = self.is_open(img)
+        if not at:
+            self.last, self.done = None, False
+            return None
+        if self.done:
+            return None
+        from PIL import Image
+        k = img.shape[0] / 215
+
+        def text(x0, y0, x1, y1):                # a place counted from that word
+            x0, y0, x1, y1 = (max(0, round((v + at[i % 2]) * k)) for i, v in enumerate((x0, y0, x1, y1)))
+            im = Image.fromarray(img[y0:y1, x0:x1])
+            im = im.resize((round(im.width * 80 / im.height), 80), Image.BICUBIC)       # Windows does not read small ones
+            return " ".join(t for t, *_ in ocr(im))
+
+        name, m = text(-27, 57, 202, 82), LEVEL.search(text(-262, 91, -10, 121))
+        name = re.sub(r"\W+", "", name)
+        lvl = int(m[1].translate(DIGITS)) if m else 0
+        got = (name, lvl) if len(name) >= 3 and 0 < lvl <= 100 else None
+        if got and got == self.last:
+            self.done = True
+            return got
+        self.last = got
+        return None
+
+
+def alike(a, b):
+    """The same name? The window writes it in capitals, and a letter may be read wrong."""
+    return difflib.SequenceMatcher(None, a.casefold(), b.casefold()).ratio()
 
 
 # ---------- the log of the game ----------
@@ -218,6 +295,37 @@ class Xp:
                 self.me = name
                 self.new()
 
+    def seen_card(self, name, lvl):
+        """The window of the character says who is played. True when that is something new."""
+        with self.lock:
+            best = max(self.mine(), key=lambda n: alike(n, name), default=None)
+            near = alike(best, name) if best else 0
+            known = near == 1 or near >= .8 and (self.chars[best]["lvl"] or 0) <= lvl     # Tea2 at 20 is not Tea1 at 90
+            who = best if known else name[:1].upper() + name[1:].lower()
+            if known and (self.chars[who]["lvl"] or 0) >= lvl and who == self.me:
+                return False                               # the log knows better: it saw every new level
+            self.others.discard(who)
+            c = self.chars.setdefault(who, {"lvl": None, "p": None, "took": None, "at": 0.0})
+            if (c["lvl"] or 0) < lvl:
+                c["lvl"], c["took"] = lvl, None
+            if not known:
+                c["card"] = True                           # the name may still have a wrong letter
+            if self.me not in (None, who):
+                self.new()
+            self.me, c["at"] = who, time.time()
+            n = need(c["lvl"]) or 0                        # what was gained before the level was known counts too
+            self.gains = [(t, part, part * n) for t, part, _ in self.gains]
+            return True
+
+    def rename(self, name):
+        """The log writes the name as it is; the one read from the window goes away."""
+        for n, c in list(self.chars.items()):
+            if c.get("card") and name not in self.chars and alike(n, name) >= .7:
+                self.chars[name] = self.chars.pop(n)
+                self.chars[name].pop("card")
+                if self.me == n:
+                    self.me = name
+
     def switch(self, p):
         """The bar jumped for no reason: another character. We know it when its bar stood here the last time."""
         near = [n for n in self.mine() if n != self.me and self.chars[n]["p"] is not None and abs(self.chars[n]["p"] - p) < .006]
@@ -254,6 +362,7 @@ class Xp:
                     if name == self.me:
                         self.me = None
                 elif name not in self.others:
+                    self.rename(name)
                     c = self.chars.setdefault(name, {"lvl": None, "p": None, "took": None, "at": 0.0})
                     if kind == "level":
                         c["lvl"] = lvl
