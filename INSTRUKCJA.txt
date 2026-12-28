@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.30, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.31, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -87,7 +87,8 @@ PASEK DOŚWIADCZENIA
 - Włączasz go w ustawieniach (SHIFT+F8 -> "Pasek doświadczenia"). Stoi tuż nad paskiem doświadczenia gry:
   poziom, procent, doświadczenie na godzinę i za ile następny poziom.
 - Zielony kawałek = zdobyte w tej sesji. Czaszka i czerwony kawałek = tyle zabrała śmierć; maleją, gdy odrabiasz.
-- Tempo liczy z ostatniej godziny grania, a pokazuje po 5 minutach. AFK i długie stanie w kryjówce się nie liczą.
+- Tempo liczy z ostatnich 20 minut na mapach, a pokazuje po 2 minutach. Kryjówka, miasto i AFK się nie liczą.
+  Po 10 minutach bez doświadczenia zaczyna liczyć od nowa. Czas do następnego poziomu to też czas na mapach.
 - Procent odczytuje z ekranu, a poziom z dziennika gry (logs/Client.txt): bierze z niego tylko wiersze
   o awansie, śmierci i o tym, że ktoś dołączył do obszaru. Niczego nie wysyła.
 - Po zmianie postaci może nie znać poziomu ("?") do pierwszego awansu. Możesz ją wtedy wybrać:
@@ -157,7 +158,7 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   czegoś przybliża do celu, albo napisze, żeby jej nie używać.
 - Medaliony: gdy któryś domyka drogę, dostanie numer. Trzy działają na pokój, który już stoi:
   Estazunti (dodatkowa karta od Architekta) kładziesz na pole Architekta PRZED walką z nim,
-  z kłódką na koniec drogi, którego szkoda stracić, strzałka podnosi poziom pokoju.
+  z kłódką na koniec drogi, którego szkoda stracić, a gdy droga jest bezpieczna, na jej osłonę albo na najlepszy pokój, strzałka podnosi poziom pokoju.
 - Medalion Puhuarte (złota maska) losuje karty od nowa. Program każe najpierw położyć karty na drogę,
   a potem przelosować resztę. Kart od Architekta nie przelosuje.
   Przy 6/6 medalionach poleca go nawet dla jednej karty, żeby zwolnić miejsce.

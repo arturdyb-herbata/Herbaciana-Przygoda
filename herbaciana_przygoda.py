@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.30"
+VERSION = "1.9.31"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1572,7 +1572,7 @@ class Overlay:
         self.xp = doswiadczenie.Xp(XP_FILE)
         self.xp_bar = doswiadczenie.Bar()
         self.xp_was = None        # what the bar of experience says now
-        self.resting = False      # AFK, or long in a hideout: the time does not count
+        self.resting = False      # AFK, in a hideout or in a town: this is not the time of a map
         self.expo_job = None      # the Expedition counter disappears by itself
         self.days_job = None      # and the days
         self.money_job = None     # so does the window with the earnings
@@ -2352,8 +2352,8 @@ class Overlay:
                 log.read()
                 if log.path:
                     self.money.gap(log.visits)
-                self.resting = log.idle(now)
-                self.money.tick(now, dt, self.resting, log.sale, log.deal, log.order)
+                self.resting = log.afk or bool(log.area) and zarobek.resting(log.area)
+                self.money.tick(now, dt, log.idle(now), log.sale, log.deal, log.order)
                 if self.money_parts() != self.bar_was:
                     self.q.put(("hud", None))
             except Exception as e:

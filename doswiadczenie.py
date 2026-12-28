@@ -21,8 +21,10 @@ TOTAL = [0, 0, 525, 1760, 3781, 7184, 12186, 19324, 29377, 43181, 61693, 85990, 
          1096169525, 1189918242, 1291270350, 1400795257, 1519130326, 1646943474, 1784977296, 1934009687, 2094900291,
          2268549086, 2455921256, 2658074992, 2876116901, 3111280300, 3364828162, 3638186694, 3932818530, 4250334444]
 BREAK = 3600            # seconds without the game after which a new session starts
-WINDOW = 3600           # the pace: the last hour of play
-WARM = 300              # and at least that much of it
+WINDOW = 1200           # the pace: the last 20 minutes on maps (no hideout, no town, no AFK)
+WARM = 120              # and at least that much of it
+STILL = 150             # seconds without any experience after which the time stops: he stands
+FRESH = 600             # and after which the pace is counted from the beginning
 FLASH, HURT = 10, 30    # seconds: "Nowy poziom!", the red frame after a death
 
 
@@ -151,7 +153,7 @@ class Xp:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             self.chars, self.me = d["chars"], d["me"]
-            if time.time() - d["alive"] < BREAK:
+            if time.time() - d["alive"] < BREAK and d.get("ver") == 2:
                 self.alive, self.played, self.gains = d["alive"], d["played"], [tuple(g) for g in d["gains"]]
                 self.begin, self.top = d["begin"], d["top"]
         except Exception:
@@ -161,13 +163,14 @@ class Xp:
     def new(self):
         self.played, self.gains = 0.0, []        # seconds of play; [(when, part of a level, experience)]
         self.begin = self.top = self.ref = None  # the bar at the start, the highest before a death, now
+        self.still, self.fed = 0.0, None         # seconds on a map since the last gain; when that gain was
         self.shown, self.seen = None, 0.0        # last look and its time
         self.pend, self.died, self.maybe = None, 0.0, []
         self.flash, self.took, self.hurt, self.odd = 0.0, None, 0.0, None
 
     def save(self):
         with self.lock:
-            d = {"me": self.me, "chars": self.chars, "alive": self.alive, "played": self.played, "gains": self.gains[-400:],
+            d = {"ver": 2, "me": self.me, "chars": self.chars, "alive": self.alive, "played": self.played, "gains": self.gains[-400:],
                  "begin": self.begin, "top": self.top}
         try:
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
@@ -222,11 +225,12 @@ class Xp:
 
     def gain(self, part, xp):
         self.gains.append((self.played, part, xp or 0))
+        self.still, self.fed = 0.0, self.alive
         while self.gains and self.gains[0][0] < self.played - WINDOW:
             self.gains.pop(0)
 
-    def step(self, now, dt, idle, p, events=()):
-        """Once a second or so. p: the bar, or None when it can not be seen."""
+    def step(self, now, dt, rest, p, events=()):
+        """Once a second or so. rest: in a hideout, a town or AFK. p: the bar, or None when it can not be seen."""
         with self.lock:
             if self.alive and now - self.alive > BREAK:
                 self.new()
@@ -250,7 +254,12 @@ class Xp:
             if p is None:
                 return
             self.seen = self.alive = now
-            if not idle:
+            if self.fed is None:
+                self.fed = now
+            elif now - self.fed > FRESH and self.gains:        # long without a map: the old pace says nothing now
+                self.gains, self.played = [], 0.0
+            self.still = 0.0 if rest else self.still + dt
+            if not rest and self.still <= STILL:
                 self.played += dt
                 c = self.chars.get(self.me)
                 if c and c["took"] is not None:

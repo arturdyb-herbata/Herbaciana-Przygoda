@@ -942,10 +942,10 @@ def short(b, cards, steps, end, want):
 
 
 def special(b, end, p):
-    """Estazunti: on the Architect before the fight. The padlock: on the end of the road that we cannot lose."""
+    """Estazunti: on the Architect before the fight. The padlock: see padlocks()."""
     out, n = [], len(b.cards)
     find = lambda kind: next((n + j for j, m in enumerate(b.medals) if m[0] == kind), None)
-    star, lock, draw_ = find("M1"), find("M3"), find("M5")
+    star, draw_ = find("M1"), find("M5")
     if draw_ is not None and not b.active:                    # "can only be used on an inactive temple"
         # the worst vault goes first, then the one closest to the entrance
         poor = [(POOR.index(v), uv(i)[0], i) for i, v in b.vaults.items() if v in POOR]
@@ -959,21 +959,60 @@ def special(b, end, p):
     to_arch = p.goal is not None and p.goal[0] == "X"
     if star is not None and p.done and to_arch and not b.plus:
         out.append((star, p.goal[1], "na pole Architekta, przed walką"))
-    # the road to Atziri is ready, but the key is still far: this run ends without her, so the road has to survive it
-    stays = p.done and p.goal is not None and p.goal[0] == "K" and p.goal[1] not in reach(end)
-    if lock is not None and (stays or not p.done or to_arch):
-        want = (None, True) if p.done or not to_arch else (p.goal[1], False)
-        body = lambda q: {i for i in reach(q) if q.r[i] not in ("X", "K")}      # the Architect goes away anyway
-        R, n0, best = body(end), Need(end, *want).all, (0, 0, None)
-        for t in R:
-            if t == 4 or end.r[t] in ("K", "X", "O", "?") or t in b.locks:
-                continue
-            q = end.copy()
-            q.r[t], q.m[t] = "", 0
-            if len(body(q)) == len(R) - 1:                    # only an end can disappear
-                best = max(best, (Need(q, *want).all - n0, uv(t)[0], t))
-        if best[0] > 0:
-            out.append((lock, best[2], "ochroni pole przed Atziri" if best[2] == BOSS else "ochroni koniec drogi"))
+    out += padlocks(b, end, p, {i for _, i, _ in out})
+    return out
+
+
+# rooms worth keeping when the road itself is safe, the best first
+KEEP = ("T", "B", "A", "C", "Y", "G", "L", "S", "SR", "F", "W", "LB", "D", "P")
+
+
+def padlocks(b, end, p, busy):
+    """Juatalotli: the room does not vanish at the next closing. Only an end of the road, or a piece of a loop, can vanish.
+    First the cell that the road to Atziri (or to the goal) needs, then the one that covers such a cell, then, with
+    many medallions or two padlocks, simply the best room."""
+    mine = [len(b.cards) + j for j, m in enumerate(b.medals) if m[0] == "M3"]
+    if not mine:
+        return []
+    out, locked = [], set(b.locks) | busy
+    wants = [(None, True)]                                     # the next run needs Atziri again
+    if not p.done and p.goal is not None and p.goal[0] == "X":
+        wants.append((p.goal[1], False))
+    body = lambda q: {i for i in reach(q) if q.r[i] not in ("X", "K")}      # the Architect and the key go away anyway
+
+    def ends(q):
+        R = body(q)
+        for t in sorted(R):
+            if t != 4 and q.r[t] not in ("K", "X", "O", "?") and t not in locked:
+                z = q.copy()
+                z.r[t], z.m[t] = "", 0
+                if len(body(z)) == len(R) - 1:
+                    yield t, z
+    base = [min(FAR, Need(end, *w).all) for w in wants]
+    harm = lambda q: max(min(FAR, Need(q, *w).all) - n for w, n in zip(wants, base))
+    now = {t: (harm(z), z) for t, z in ends(end)}
+    then = None
+    for n, c in enumerate(mine):
+        free = {t: v for t, v in now.items() if t not in locked}
+        if not free:
+            break
+        t = max(free, key=lambda t: (free[t][0], uv(t)[0], t))
+        if free[t][0] > 0:
+            why = "ochroni pole przed Atziri" if t == BOSS else "ochroni koniec drogi"
+        else:
+            if then is None:                                   # what if this one goes first and opens the way to the next?
+                then = {i: max((harm(z) for j, z in ends(q) if j not in now), default=0) for i, (_, q) in now.items()}
+            t = max(free, key=lambda t: (then[t], uv(t)[0], t))
+            why = "osłania drogę, niech zostanie"
+            if then[t] <= 0:
+                if b.held < 5 and len(mine) - n < 2:
+                    break
+                good = [t for t in free if end.r[t] in KEEP]
+                if not good:
+                    break
+                t, why = min(good, key=lambda t: (KEEP.index(end.r[t]), -uv(t)[0], t)), "na najlepszy pokój, który może zniknąć"
+        out.append((c, t, why))
+        locked.add(t)
     return out
 
 
