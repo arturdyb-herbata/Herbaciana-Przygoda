@@ -221,6 +221,41 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
     return hard(im)
 
 
+def _fill(w, h, p, gain, lost):
+    """The bar of experience: gold, green for what came in this session, red for what a death took."""
+    im = Image.new("RGBA", (w * SS, h * SS))
+    r = h * SS / 2
+    ImageDraw.Draw(im).rounded_rectangle((0, 0, im.width - 1, im.height - 1), r, fill=(7, 11, 17, 255), outline=LINE + (255,), width=SS)
+    inside = Image.new("L", im.size)
+    ImageDraw.Draw(inside).rounded_rectangle((2 * SS, 2 * SS, im.width - 1 - 2 * SS, im.height - 1 - 2 * SS), r - 2 * SS, fill=255)
+    gain = min(gain, p)
+    for a, b, top, low in ((0, p - gain, (255, 222, 150), (214, 150, 66)), (p - gain, p, (150, 236, 166), (72, 170, 98)),
+                           (p, min(1, p + lost), (206, 78, 60), (140, 44, 34))):
+        if (b - a) * w >= .5:
+            m = Image.new("L", im.size)
+            ImageDraw.Draw(m).rectangle((a * im.width, 0, b * im.width, im.height), fill=255)
+            im.paste(shade(im.size, top, low), (0, 0), ImageChops.multiply(inside, m))
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def xp_label(level, p, gain, lost, parts, line, k=1.0, long=150):
+    """The level in a circle, the bar (long: its length) and the words, all in one label like the earnings."""
+    k = max(.72, k)
+    im = label([("gap", 34), ("gap", long)] + parts, line, k, h=42)
+    D, x, n = round(34 * k), round(10 * k), round(34 * k) * SS
+    c = Image.new("RGBA", (n, n))
+    d = ImageDraw.Draw(c)
+    for i, color in ((0, EDGE), (SS, GOLD_LINE), (3 * SS, INK2)):
+        d.ellipse((i, i, n - 1 - i, n - 1 - i), fill=color + (255,))
+    c = c.resize((D, D), Image.LANCZOS)
+    px = round((20 if len(level) < 3 else 15) * k)
+    write(c, D / 2 - width(level, "b", px) / 2, D / 2, level, "b", px, CREAM)
+    im.alpha_composite(c, (x, (im.height - D) // 2))
+    b = _fill(round(long * k), round(12 * k), p, gain, lost)
+    im.alpha_composite(b, (round(12 * k) + D + round(7 * k), (im.height - b.height) // 2))
+    return im
+
+
 def ring(w, h, color, thick, radius):
     """Empty rounded frame with a dark edge on both sides."""
     w, h = round(w), round(h)

@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.29, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.30, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -81,6 +81,17 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
   dnia. Dni są w pliku zarobek_dni.json. Na nową ligę wyczyścisz je w menu ikony:
   "Reset licznika" -> "Wyczyść zarobek z dni" (zostanie kopia).
 - W ustawieniach: pasek pełny albo krótki, z lewej, na środku albo z prawej. Można go też wyłączyć.
+
+PASEK DOŚWIADCZENIA
+-------------------
+- Włączasz go w ustawieniach (SHIFT+F8 -> "Pasek doświadczenia"). Stoi tuż nad paskiem doświadczenia gry:
+  poziom, procent, doświadczenie na godzinę i za ile następny poziom.
+- Zielony kawałek = zdobyte w tej sesji. Czaszka i czerwony kawałek = tyle zabrała śmierć; maleją, gdy odrabiasz.
+- Tempo liczy z ostatniej godziny grania, a pokazuje po 5 minutach. AFK i długie stanie w kryjówce się nie liczą.
+- Procent odczytuje z ekranu, a poziom z dziennika gry (logs/Client.txt): bierze z niego tylko wiersze
+  o awansie, śmierci i o tym, że ktoś dołączył do obszaru. Niczego nie wysyła.
+- Po zmianie postaci może nie znać poziomu ("?") do pierwszego awansu. Możesz ją wtedy wybrać:
+  menu ikony -> "Moja postać (pasek doświadczenia)".
 
 LICZNIK EXPEDITION I HISTORIA
 -----------------------------

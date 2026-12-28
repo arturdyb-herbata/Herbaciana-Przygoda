@@ -37,13 +37,14 @@ import numpy as np
 from PIL import Image
 
 import aktualizacja
+import doswiadczenie
 import razem_z_gra
 import skrzynia
 import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.29"
+VERSION = "1.9.30"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -78,6 +79,7 @@ DEFAULTS = {
     "alert_div": 1.0,       # dźwięk, gdy najlepsza nagroda >= tyle Divine (0 = wyłączony)
     "show_hud": True,       # pasek zarobku na górze ekranu
     "bar_short": False,     # krótki pasek zarobku
+    "xp": False,            # pasek doświadczenia: poziom, tempo i czas do następnego
     "volume": 0.1,          # głośność alarmu (0.1 - 1.0)
     "charms": True,         # licznik użyć charmów
     "stash": True,          # ceny w skrzyni
@@ -105,6 +107,7 @@ HISTORY_FILE = os.path.join(HERE, "historia.csv")
 PRICES_FILE = os.path.join(HERE, "ceny.json")
 MONEY_FILE = os.path.join(HERE, "zarobek.json")
 DAYS_FILE = os.path.join(HERE, "zarobek_dni.json")
+XP_FILE = os.path.join(HERE, "doswiadczenie.json")
 
 
 def save_json(path, data):
@@ -1089,7 +1092,8 @@ class SettingsMenu(RuneMenu):
                 on("stash", "Ceny w skrzyni", "zakładki specjalne, także w folderach"),
                 on("temple", "Podpowiedzi w Temple", "gdzie położyć kartę i medalion"),
                 on("charms", "Licznik charmów", "ile razy każdy się użył"),
-                on("show_hud", "Pasek zarobku", "na górze ekranu")]),
+                on("show_hud", "Pasek zarobku", "na górze ekranu"),
+                on("xp", "Pasek doświadczenia", "poziom, tempo i czas do następnego")]),
             (0, "Ceny", [
                 pick("sell_factor", "Cena sprzedażowa", [(v, f"{v * 100:.0f}%") for v in (.7, .8, .85, .9, 1.0)]),
                 pick("temple_want", "Nagroda Architekta w Temple", [("lineage", "Lineage"), ("waluta", "waluta"), ("", "bez podpowiedzi")]),
@@ -1099,8 +1103,8 @@ class SettingsMenu(RuneMenu):
                 on("news", "Powiadamiaj o nowej wersji", f"sprawdza co {NEWS_MIN} minut"),
                 on("with_game", "Włączaj razem z grą", "i wyłączaj, gdy zamkniesz Path of Exile 2")]),
             (1, "Pasek i alarm", [
-                pick("bar_short", "Pasek zarobku", [(False, "pełny"), (True, "krótki")]),
-                pick("hud_place", "Miejsce paska", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
+                pick("bar_short", "Paski zarobku i doświadczenia", [(False, "pełny"), (True, "krótki")]),
+                pick("hud_place", "Miejsce paska zarobku", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
                 pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
                 pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
         ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False), ("Zarobek po dniach", "days", False),
@@ -1565,6 +1569,10 @@ class Overlay:
         self.pending, self.logged = None, False
         self.charms = CharmCounter()
         self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div, DAYS_FILE)
+        self.xp = doswiadczenie.Xp(XP_FILE)
+        self.xp_bar = doswiadczenie.Bar()
+        self.xp_was = None        # what the bar of experience says now
+        self.resting = False      # AFK, or long in a hideout: the time does not count
         self.expo_job = None      # the Expedition counter disappears by itself
         self.days_job = None      # and the days
         self.money_job = None     # so does the window with the earnings
@@ -1649,6 +1657,7 @@ class Overlay:
             print("Gra zamknięta, zamykam program.")
             self.charms.save()
             self.money.save()
+            self.xp.save()
             try:
                 self.icon.stop()
             except Exception:
@@ -1729,6 +1738,9 @@ class Overlay:
                 pass
         elif kind == "hud":
             self.draw_hud()
+            self.draw_xp()
+        elif kind == "xp":
+            self.draw_xp()
         elif kind == "ranking":
             self.show_ranking()
         elif kind == "expo":
@@ -1743,6 +1755,7 @@ class Overlay:
         elif kind == "console":
             self.console = payload
             self.draw_hud()
+            self.draw_xp()
         elif kind == "temple":
             self.draw_temple(*payload)
         elif kind == "charms":
@@ -1967,6 +1980,90 @@ class Overlay:
         self.bar_was = parts, line
         im = w.label(parts + ([("sep",)] + news if news else []), news_line if news else line, k=k, h=42)
         self._put_bar(im, "hud")
+
+    # ---------- experience ----------
+    def xp_parts(self, short):
+        """What the bar of experience says: (level, p, gain, lost, parts, frame), or None when there is nothing to say."""
+        w, r, sep = wyglad, self.xp.result(), ("sep",)
+        if not r:
+            return None
+        lvl, pct = r["lvl"], ("big", f"{int(r['p'] * 100 + 1e-6)}%", w.CREAM)
+        head = str(lvl or "?"), round(r["p"], 3), round(r["gain"], 3), round(r["lost"], 3)
+        if r["up"] and lvl:
+            parts = [("title", "Nowy poziom!", w.GREEN)]
+            if r["took"]:
+                parts += [sep, ("thin", f"{lvl - 1} zajął", w.MUTED), ("big", play_time(r["took"]), w.CREAM)]
+            return *head, parts, w.GREEN
+        parts = [pct]
+        if r["lost"] >= .005:
+            parts += [("skull", w.RED), ("big", f"-{r['lost'] * 100:.0f}%", w.RED)]
+        line = w.URGENT_LINE if r["hurt"] else w.GOLD_LINE
+        if lvl == 100:
+            return *head, [("title", "Najwyższy poziom", w.GOLD)], line
+        if r["left"] is None:
+            wait = ("liczę tempo" + ("" if short else ", zagraj chwilę")) if lvl or short else "poziom pokażę po awansie"
+            return *head, parts + [sep, ("thin", wait, w.MUTED)], line if r["hurt"] else w.LINE
+        pace = doswiadczenie.million(r["pace"]) if r["pace"] else decimal(r["part"] * 100) + "%"
+        parts += [sep, ("big", pace, w.CREAM), ("thin", "/ h", w.MUTED), sep]
+        if not short:
+            parts += [("title", f"Lvl {lvl + 1}" if lvl else "Następny", w.GOLD), ("thin", "za", w.MUTED)]
+        left = r["left"]
+        return *head, parts + [("big", play_time(left) if left < 100 * 3600 else "ponad 100 h", w.CREAM if r["hurt"] else w.GREEN)], line
+
+    def draw_xp(self):
+        """Just above the bar of experience of the game; never on it, because we read it."""
+        self._clear("xp")
+        g = game_rect()
+        if not SET["xp"] or not SET["enabled"] or self.temple_on or self.console or not g:
+            return
+        k, step = self._scale(), self.xp_bar.step or 51.5
+        room = (235 + 9 * step - 50) * k                      # from the clock to the arrow of the passive tree
+        for short in (True,) if SET["bar_short"] else (False, True):
+            parts = self.xp_parts(short)
+            if not parts:
+                return
+            im = wyglad.xp_label(*parts, k, 80 if short else 150)
+            if im.width <= room:
+                break
+        mid = (g[0] + g[2]) / 2 - VX
+        x = min(mid - im.width / 2, mid + 235 * k - im.width)
+        self._put(im, x, g[3] - VY - 27 * k - im.height, "xp")
+
+    def watch_xp(self):
+        """The bar of experience and the lines about levels and deaths in the log (background thread)."""
+        import mss
+        log, last, looked, missed, names = doswiadczenie.Log(), time.time(), 0.0, 0, None
+        with (getattr(mss, "MSS", None) or mss.mss)() as sct:
+            while True:
+                time.sleep(1 if missed < 30 or self.xp_bar.step else 5)
+                try:
+                    now = time.time()
+                    dt, last = min(now - last, 10.0), now
+                    hwnd, rect = game_window(), game_rect()
+                    p = None
+                    if SET["xp"] and SET["enabled"] and hwnd and rect:
+                        if now - looked > 60:
+                            looked = now
+                            log.follow(zarobek.game_log_path(hwnd))
+                        events = log.read()
+                        if log.path and not self.xp.started:
+                            self.xp.history(events)
+                            events = []
+                        shot = sct.grab(self.xp_bar.area(rect))
+                        p = self.xp_bar.read(np.frombuffer(shot.rgb, np.uint8).reshape(shot.height, shot.width, 3))
+                        missed = 0 if p is not None else missed + 1
+                        self.xp.step(now, dt, self.resting, p, events)
+                        mine = self.xp.me, tuple(self.xp.mine())
+                        if mine != names:
+                            names = mine
+                            self.q.put(("update", None))       # the menu of the icon lists them
+                    says = SET["xp"] and self.xp_parts(SET["bar_short"])
+                    if says != self.xp_was:
+                        self.xp_was = says
+                        self.q.put(("xp", None))
+                except Exception as e:
+                    print("Doświadczenie:", repr(e))
+                    time.sleep(10)
 
     def money_parts(self):
         """What the bar says about the earnings, and the colour of its frame."""
@@ -2255,7 +2352,8 @@ class Overlay:
                 log.read()
                 if log.path:
                     self.money.gap(log.visits)
-                self.money.tick(now, dt, log.idle(now), log.sale, log.deal, log.order)
+                self.resting = log.idle(now)
+                self.money.tick(now, dt, self.resting, log.sale, log.deal, log.order)
                 if self.money_parts() != self.bar_was:
                     self.q.put(("hud", None))
             except Exception as e:
@@ -2601,6 +2699,7 @@ class Overlay:
         threading.Thread(target=self.watch_charms, daemon=True).start()
         threading.Thread(target=self.watch_stash, daemon=True).start()
         threading.Thread(target=self.watch_play, daemon=True).start()
+        threading.Thread(target=self.watch_xp, daemon=True).start()
         threading.Thread(target=self.watch_temple, daemon=True).start()
         threading.Thread(target=self.watch_news, daemon=True).start()
         self.root.after(4000, self.after_update)
@@ -2635,6 +2734,7 @@ def start_tray(ov):
     def quit_app(icon, item):
         ov.charms.save()
         ov.money.save()
+        ov.xp.save()
         icon.stop()
         ov.q.put(("quit", None))
 
@@ -2649,6 +2749,10 @@ def start_tray(ov):
         Item("Otwórz historię (Excel)", open_history),
         Item("Charmy: ile razy użyte", lambda i, it: ov.q.put(("charmstats", None))),
         Item("Charmy: wyzeruj licznik", lambda i, it: ov.charms.reset()),
+        Item("Moja postać (pasek doświadczenia)", Menu(lambda: [
+            Item(f"{n} ({ov.xp.chars[n]['lvl'] or '?'})", (lambda n: lambda i, it: (ov.xp.choose(n), ov.q.put(("xp", None))))(n),
+                 checked=(lambda n: lambda i: ov.xp.me == n)(n), radio=True) for n in ov.xp.mine()[:8] if n in ov.xp.chars]
+            or [Item("Włącz pasek i zagraj chwilę", None, enabled=False)]), visible=lambda i: SET["xp"]),
         Item("Reset licznika", Menu(
             Item("Wyzeruj zarobek", lambda i, it: (ov.money.reset(), ov.q.put(("hud", None)))),
             Item("Wyczyść zarobek z dni (zostanie kopia)", lambda i, it: ov.money.clear_days()),
