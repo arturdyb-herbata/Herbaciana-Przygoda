@@ -221,15 +221,17 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
     return hard(im)
 
 
-def _fill(w, h, p, gain, lost):
-    """The bar of experience: gold, green for what came in this session, red for what a death took."""
+def _fill(w, h, p, gain, lost, past=0):
+    """The bar of experience: gold, blue for the map before, green for this one, red for what a death took."""
     im = Image.new("RGBA", (w * SS, h * SS))
     r = h * SS / 2
     ImageDraw.Draw(im).rounded_rectangle((0, 0, im.width - 1, im.height - 1), r, fill=(7, 11, 17, 255), outline=LINE + (255,), width=SS)
     inside = Image.new("L", im.size)
     ImageDraw.Draw(inside).rounded_rectangle((2 * SS, 2 * SS, im.width - 1 - 2 * SS, im.height - 1 - 2 * SS), r - 2 * SS, fill=255)
-    gain = min(gain, p)
-    for a, b, top, low in ((0, p - gain, (255, 222, 150), (214, 150, 66)), (p - gain, p, (150, 236, 166), (72, 170, 98)),
+    gain, past = (min(max(v, 3 / w), p) if v > 0 else 0 for v in (gain, past))        # never thinner than 3 pixels
+    past = min(past, p - gain)
+    for a, b, top, low in ((0, p - gain - past, (255, 222, 150), (214, 150, 66)),
+                           (p - gain - past, p - gain, (150, 214, 255), (62, 134, 204)), (p - gain, p, (150, 236, 166), (72, 170, 98)),
                            (p, min(1, p + lost), (206, 78, 60), (140, 44, 34))):
         if (b - a) * w >= .5:
             m = Image.new("L", im.size)
@@ -238,7 +240,7 @@ def _fill(w, h, p, gain, lost):
     return im.resize((w, h), Image.LANCZOS)
 
 
-def xp_label(level, p, gain, lost, parts, line, k=1.0, long=150):
+def xp_label(level, p, gain, lost, past, parts, line, k=1.0, long=150):
     """The level in a circle, the bar (long: its length) and the words, all in one label like the earnings."""
     k = max(.72, k)
     im = label([("gap", 34), ("gap", long)] + parts, line, k, h=42)
@@ -251,7 +253,7 @@ def xp_label(level, p, gain, lost, parts, line, k=1.0, long=150):
     px = round((20 if len(level) < 3 else 15) * k)
     write(c, D / 2 - width(level, "b", px) / 2, D / 2, level, "b", px, CREAM)
     im.alpha_composite(c, (x, (im.height - D) // 2))
-    b = _fill(round(long * k), round(12 * k), p, gain, lost)
+    b = _fill(round(long * k), round(12 * k), p, gain, lost, past)
     im.alpha_composite(b, (round(12 * k) + D + round(7 * k), (im.height - b.height) // 2))
     return im
 

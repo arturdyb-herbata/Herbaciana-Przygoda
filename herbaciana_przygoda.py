@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.31"
+VERSION = "1.9.32"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1983,12 +1983,12 @@ class Overlay:
 
     # ---------- experience ----------
     def xp_parts(self, short):
-        """What the bar of experience says: (level, p, gain, lost, parts, frame), or None when there is nothing to say."""
+        """What the bar of experience says: (level, p, gain, lost, past, parts, frame), or None when there is nothing to say."""
         w, r, sep = wyglad, self.xp.result(), ("sep",)
         if not r:
             return None
         lvl, pct = r["lvl"], ("big", f"{int(r['p'] * 100 + 1e-6)}%", w.CREAM)
-        head = str(lvl or "?"), round(r["p"], 3), round(r["gain"], 3), round(r["lost"], 3)
+        head = str(lvl or "?"), round(r["p"], 3), round(r["gain"], 3), round(r["lost"], 3), round(r["past"], 3)
         if r["up"] and lvl:
             parts = [("title", "Nowy poziom!", w.GREEN)]
             if r["took"]:
@@ -1997,6 +1997,8 @@ class Overlay:
         parts = [pct]
         if r["lost"] >= .005:
             parts += [("skull", w.RED), ("big", f"-{r['lost'] * 100:.0f}%", w.RED)]
+        elif r["run"] >= .0005 and lvl != 100:                    # what this map gave; blue when it is over
+            parts += [("small", f"+{decimal(r['run'] * 100)}%", w.UP if r["over"] else w.GREEN)]
         line = w.URGENT_LINE if r["hurt"] else w.GOLD_LINE
         if lvl == 100:
             return *head, [("title", "Najwyższy poziom", w.GOLD)], line

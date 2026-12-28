@@ -25,6 +25,7 @@ WINDOW = 1200           # the pace: the last 20 minutes on maps (no hideout, no 
 WARM = 120              # and at least that much of it
 STILL = 150             # seconds without any experience after which the time stops: he stands
 FRESH = 600             # and after which the pace is counted from the beginning
+PAUSE = 60              # seconds without experience that end the green part: the next one is another map
 FLASH, HURT = 10, 30    # seconds: "Nowy poziom!", the red frame after a death
 
 
@@ -155,14 +156,15 @@ class Xp:
             self.chars, self.me = d["chars"], d["me"]
             if time.time() - d["alive"] < BREAK and d.get("ver") == 2:
                 self.alive, self.played, self.gains = d["alive"], d["played"], [tuple(g) for g in d["gains"]]
-                self.begin, self.top = d["begin"], d["top"]
+                self.begin, self.top, self.prev, self.run = d["begin"], d["top"], d.get("prev"), d.get("run", 0.0)
         except Exception:
             pass
         self.saved, self.started = 0.0, False
 
     def new(self):
         self.played, self.gains = 0.0, []        # seconds of play; [(when, part of a level, experience)]
-        self.begin = self.top = self.ref = None  # the bar at the start, the highest before a death, now
+        self.begin = self.top = self.ref = None  # the bar when this map began, the highest before a death, now
+        self.prev, self.run = None, 0.0          # where the map before began; what this one gave so far (part of a level)
         self.still, self.fed = 0.0, None         # seconds on a map since the last gain; when that gain was
         self.shown, self.seen = None, 0.0        # last look and its time
         self.pend, self.died, self.maybe = None, 0.0, []
@@ -171,7 +173,7 @@ class Xp:
     def save(self):
         with self.lock:
             d = {"ver": 2, "me": self.me, "chars": self.chars, "alive": self.alive, "played": self.played, "gains": self.gains[-400:],
-                 "begin": self.begin, "top": self.top}
+                 "begin": self.begin, "top": self.top, "prev": self.prev, "run": self.run}
         try:
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False)
@@ -221,7 +223,18 @@ class Xp:
         near = [n for n in self.mine() if n != self.me and self.chars[n]["p"] is not None and abs(self.chars[n]["p"] - p) < .006]
         self.me = near[0] if near else None
         self.new()
-        self.ref = self.begin = self.top = p
+        self.ref = self.begin = self.top = self.prev = p
+
+    def pause(self):
+        """Seconds without experience that mean a break. Close to level 100 one pixel of the bar takes longer than that."""
+        span = min(self.played, WINDOW)
+        pace = sum(g[1] for g in self.gains) / span if span >= WARM else 0
+        return min(240, max(PAUSE, 2.5 * .001 / pace)) if pace > 0 else PAUSE
+
+    def fresh(self):
+        """Is the gain that comes now the first one after a break? Then the green part starts here."""
+        if self.fed is not None and self.alive - self.fed > self.pause():
+            self.prev, self.begin, self.run = self.begin, self.ref, 0.0
 
     def gain(self, part, xp):
         self.gains.append((self.played, part, xp or 0))
@@ -280,7 +293,9 @@ class Xp:
         if self.ref is None:                               # the first look
             self.ref = p
             if self.begin is None or self.begin > p or self.top is None or self.top < p:
-                self.begin, self.top = p, p
+                self.begin, self.top, self.prev, self.run = p, p, p, 0.0
+            if self.prev is None or self.prev > self.begin:
+                self.prev = self.begin
             return
         d = p - self.ref
         if self.pend is not None:                          # the log says: a new level
@@ -292,6 +307,8 @@ class Xp:
             if d > .12 and (lvl or 0) >= 70:
                 return self._odd(now, p)
             self.odd = None
+            self.fresh()
+            self.run += d
             self.gain(d, d * (need(lvl) or 0))
             self.ref = p
             self.top = max(self.top, p)
@@ -305,6 +322,7 @@ class Xp:
             if now - self.died < 180:
                 self.hurt, self.ref, self.odd, self.died = now, p, None, 0.0
                 self.begin = min(self.begin, p)
+                self.prev = min(self.prev, self.begin)
             else:
                 self._odd(now, p)
         else:
@@ -320,11 +338,13 @@ class Xp:
     def _level_up(self, now, p):
         c = self.chars[self.me]
         lvl = c["lvl"]
+        self.fresh()
+        self.run += 1 - self.ref + p
         self.gain(1 - self.ref + p, (1 - self.ref) * (need(lvl - 1) or 0) + p * (need(lvl) or 0))
         self.took, c["took"] = c["took"], 0.0
         self.pend, self.odd, self.flash = None, None, now
         self.ref = self.top = p
-        self.begin = 0.0
+        self.begin = self.prev = 0.0
 
     def result(self, now=None):
         """What to show, or None when the bar is not on the screen."""
@@ -341,6 +361,8 @@ class Xp:
                     left = n * (1 - self.ref) / pace * 3600
                 elif not lvl and part:
                     left = (1 - self.ref) / part * 3600
-            return {"lvl": lvl, "p": self.ref, "gain": max(0.0, self.ref - self.begin), "lost": max(0.0, self.top - self.ref),
+            over = self.fed is not None and now - self.fed > self.pause()
+            new, old = max(0.0, self.ref - self.begin), max(0.0, self.begin - self.prev)
+            return {"lvl": lvl, "p": self.ref, "gain": 0.0 if over else new, "past": new if over else old, "run": self.run, "over": over, "lost": max(0.0, self.top - self.ref),
                     "pace": pace if n else None, "part": part, "left": left, "need": n, "took": self.took,
                     "up": now - self.flash < FLASH, "hurt": now - self.hurt < HURT}
