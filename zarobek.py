@@ -20,9 +20,15 @@ SALE = 3.0            # Divine: cash that comes at once after a sale
 SALE_SEC = 1800
 CASH = ("Divine Orb", "Exalted Orb", "Chaos Orb")
 EMPTY = 1.5           # seconds: a slot is empty only when it stays so; icons of a tab just opened come one by one
+CALM = 2.5            # seconds without a change before the first picture of a tab is taken for its real content
+NOTHING = 4           # the same for a tab that looks quite empty
+LOADING = 20          # so long a tab may look half empty: after the start of the game its icons come in parts
+LATE = 15             # and so long after opening it an icon may still be missing
+ORDER_SEC = 7200      # an order on the exchange may take that long
 AREA = re.compile(r'Client \d+\] Generating level \d+ area "([^"]+)"')
 SOLD = re.compile(r"Client \d+\] (?:Ange: (?:Sold it!|I have a buyer!|Good news)|: Trade accepted\.)")
 DEAL = re.compile(r"Client \d+\] (?:Ange: |: Trade accepted\.)")
+ORDER = re.compile(r"Client \d+\] Ange: (?:Alright, your order is registered|I'll fill that in|I'll post it right away)")
 AFK = re.compile(r"Client \d+\] : AFK mode is now (ON|OFF)")
 
 
@@ -36,6 +42,10 @@ def resting(area):
     return a.startswith("hideout") or a == "playeratlashideout" or a.endswith("town")
 
 
+def filled(counts):
+    return sum(1 for n, q in counts.items() if q and n != "?")
+
+
 def family(name):
     return re.sub(r"^(?:Lesser|Greater|Perfect) ", "", name)
 
@@ -45,6 +55,7 @@ class GameLog:
     def __init__(self):
         self.path, self.pos = None, 0
         self.area, self.since, self.afk, self.sale, self.deal = None, 0.0, False, 0.0, 0.0
+        self.order, self.visits = 0.0, []     # the last order on the exchange; [(time, area)]
 
     def follow(self, path):
         if path == self.path or not path or not os.path.isfile(path):
@@ -69,6 +80,7 @@ class GameLog:
             m = AREA.search(line)
             if m:
                 self.area, self.since, self.afk = m[1], self.when(line), False
+                self.visits.append((self.since, self.area))
                 continue
             m = AFK.search(line)
             if m:
@@ -77,6 +89,8 @@ class GameLog:
                 self.deal = self.when(line)
                 if SOLD.search(line):
                     self.sale = self.deal
+                elif ORDER.search(line):
+                    self.order = self.deal
 
     @staticmethod
     def when(line):
@@ -100,6 +114,10 @@ class Zarobek:
         self.gone, self.seen = {}, {}         # (tab, thing) -> since when it looks empty; tab -> the last look
         self.idle, self.sale, self.deal = False, 0.0, 0.0     # deal: the last talk with the trader
         self.now, self.base, self.alive = {}, {}, 0.0
+        self.order, self.begun = 0.0, time.time()
+        self.opened, self.first = {}, {}      # tab -> since when it is looked at; the first look: [counts, first quantities, calm since]
+        self.looked, self.calm = {}, {}       # tab -> what the previous look, and this one, showed without a change
+        self.trust = None                     # is "known" still true? Not when somebody played without the program
         self.saved, self.start, self.wait_empty = 0.0, 0.0, EMPTY
         self.earn, self.due = {}, {}          # money still in the shop; money taken from it, not yet in the stash
         self.earn_at, self.earn_last = 0.0, None
@@ -119,20 +137,25 @@ class Zarobek:
                     setattr(self, k, d[k])
         except Exception:
             pass
+        self.left = self.alive
         self.repair(path[:-5] + "_poprawka.json")
         self.repair_days()
         self.check_break(time.time())
 
     def repair(self, path):
         """A correction by hand, read once at the start: {"from", "to": times, "drop": things wrongly taken for bought
-        or sold then, "add": [[item, quantity, time]]}. The program saves its own file all the time, so nobody else can."""
+        or sold then, "add": [[item, quantity, time]], "base": {tab: {item: quantity}} for a tab that was read as empty}.
+        The program saves its own file all the time, so nobody else can."""
         try:
             with open(path, encoding="utf-8") as f:
                 d = json.load(f)
             os.replace(path, path[:-5] + "_wczytana.json")
+            for t, c in d.get("base", {}).items():
+                if t in self.base and not any(self.base[t].values()):       # only when that mistake is still there
+                    self.base[t].update(c)
             for pile in (self.out, self.rises):
-                pile[:] = [o for o in pile if not (o[0] in d["drop"] and d["from"] <= o[2] <= d["to"])]
-            self.out += [list(o) for o in d["add"]]
+                pile[:] = [o for o in pile if not (o[0] in d.get("drop", ()) and d["from"] <= o[2] <= d["to"])]
+            self.out += [list(o) for o in d.get("add", ())]
         except Exception:
             pass
 
@@ -176,6 +199,7 @@ class Zarobek:
             self.base = {t: dict(c) for t, c in self.now.items()} if keep else {}
             self.now = {t: dict(c) for t, c in self.base.items()}
             self.out, self.sold, self.rises = [], [], []       # [item, quantity, time]
+            self.first = {}
             self.played = self.read_played = 0.0
             self.read_at = time.time() if self.base else 0.0
             self.last = None
@@ -221,11 +245,19 @@ class Zarobek:
         if self.alive and now - self.alive > BREAK:
             self.new()
 
-    def tick(self, now, dt, idle, sale=0.0, deal=0.0):
+    def gap(self, visits):
+        """Once, after the log was read: was the game played between the last look and the start of the program? Then the
+        stash remembered from before is old, and the difference is not what was earned now."""
+        with self.lock:
+            if self.trust is None:
+                self.trust = bool(self.left) and not any(self.left + 120 < v[0] < self.begun - 240 for v in visits)
+
+    def tick(self, now, dt, idle, sale=0.0, deal=0.0, order=0.0):
         """Called every few seconds while the game runs."""
         with self.lock:
             self.check_break(now)
             self.alive, self.idle, self.sale, self.deal = now, idle, max(self.sale, sale), max(self.deal, deal)
+            self.order = max(self.order, order)
             if self.base and not idle:
                 self.played += dt
             if now - self.saved > 60:
@@ -286,17 +318,31 @@ class Zarobek:
             same = self.last == (tab, counts, free_known)
             self.last = (tab, dict(counts), free_known)
             before, self.seen[tab] = self.seen.get(tab, now), now
+            if now - before > 3 or tab not in self.opened:
+                self.opened[tab] = now
+                self.first.pop(tab, None)
+                self.looked[tab] = self.calm.pop(tab, None)
             if now - before > 3:              # not looked at in the meantime: it could go any time since then
                 self.gone = {k: t for k, t in self.gone.items() if k[0] != tab}
                 self.start = before
             if not same:
                 return False
             first = tab not in self.base
+            old = self.known.get(tab) or {}
             if first:
-                old = self.known.get(tab) if self.played > IDLE else None
-                self.base[tab] = dict(old if old is not None else counts)
-                self.now[tab] = dict(self.base[tab])
+                start = self.settled(tab, counts, old, now)
+                if start is None:
+                    return False
+                if old and self.trust is not False and self.played > IDLE:
+                    start = old
+                self.base[tab] = dict(start)
+                self.now[tab] = dict(start)
             base, have = self.base[tab], self.now[tab]
+            opened = now - self.opened[tab]
+            if self.wait_empty and opened < 60:      # an icon that came later than the others, not loot
+                for n, q in counts.items():
+                    if q and n in have and not have[n] and not base.get(n) and (tab in self.first) and (opened < LATE or old.get(n)):
+                        base[n] = have[n] = q
             if first and not free_known:
                 base["?"] = 1                 # some thing in a free slot has no name yet
             new = dict(counts)
@@ -306,9 +352,12 @@ class Zarobek:
                         new[n] = 0
             changed = first
             wait = False
+            patience = self.wait_empty
+            if patience and filled(have) >= 8 and filled(new) < .6 * filled(have):
+                patience = LOADING            # most of the tab gone at once: it is only being drawn
             for n, q in new.items():
                 if q == 0 and have.get(n):    # really gone, or only not drawn yet?
-                    wait |= now - self.gone.setdefault((tab, n), now) < self.wait_empty
+                    wait |= now - self.gone.setdefault((tab, n), now) < patience
                 else:
                     self.gone.pop((tab, n), None)
             if wait:                          # all the changes together, so that a payment meets what was given for it
@@ -332,12 +381,39 @@ class Zarobek:
                 self.save()
             return changed
 
+    def settled(self, tab, counts, old, now):
+        """The first look at a tab. None: its icons may be still coming. Otherwise what lay there at the beginning:
+        for every thing the first quantity seen, so that loot put in at once counts."""
+        if not self.wait_empty:
+            return dict(counts)
+        f = self.first.get(tab)
+        if f is None:
+            f = self.first[tab] = [dict(counts), {}, now]
+        if f[0] != counts:
+            f[0], f[2] = dict(counts), now
+        for n, q in counts.items():
+            if q:
+                f[1].setdefault(n, q)
+        have, was = filled(counts), filled(old)
+        half = was >= 5 and have < .6 * was
+        if now - f[2] >= .6 and not half and self.looked.get(tab) == counts:
+            need = .6                         # the same as in the previous look
+        elif half:
+            need = LOADING
+        else:
+            need = NOTHING if not have else .6 if was >= 5 and have >= .9 * was else CALM
+        if now - f[2] >= need:
+            return {**counts, **f[1]}
+        if now - f[2] >= .6:
+            self.calm[tab] = dict(counts)
+        return None
+
     def move(self, n, d, now, since=None):
         """Something came or went: loot, a sale, a purchase, or only moved to another place?"""
         one = self.price(n)
         if one is None:
             return
-        self.rises = [r for r in self.rises if now - r[2] < 600]
+        self.rises = [r for r in self.rises if now - r[2] < ORDER_SEC]
         if d < 0:
             q = -d
             for pile in (self.rises, self.sold):      # taken back what was put in a moment ago
@@ -367,6 +443,9 @@ class Zarobek:
         v, paid = d * one, self.from_shop(n, d, now)
         if self.exchanged(n, d, now):
             return
+        if self.remade(n, d, now):                # what went into it is gone for good: only the difference counts
+            self.rises.append([n, d, now])
+            return
         if paid:
             self.sold.append([n, paid, now])
             d -= paid
@@ -375,6 +454,29 @@ class Zarobek:
             return
         if d > 0:
             self.rises.append([n, d, now])
+
+    def remade(self, n, d, now):
+        """One currency made from another: an order on the exchange, three things into one, splinters into a stone."""
+        one = self.price(n)
+        tab = next((t for t, c in self.now.items() if n in c), None)
+        for o in reversed(self.out):
+            w = o[1] * (self.price(o[0]) or 0)
+            if o[0] == n or w <= 0:
+                continue
+            came = [r for r in self.rises if r[2] >= o[2] and r[0] != o[0]]
+            if o[2] <= self.order and now - o[2] < ORDER_SEC:
+                v = (d + sum(r[1] for r in came if r[0] == n)) * one
+                if .8 * w <= v <= 1.1 * w:
+                    self.out.remove(o)
+                    return True
+            if n in CASH or o[0] in CASH or o[0] not in self.now.get(tab, {}) or o[2] <= self.deal or now - o[2] > 900:
+                continue                          # not from the same tab, or it went to the trader
+            count = d + sum(r[1] for r in came if r[0] in self.now[tab])
+            splinters = "Splinter" in o[0] and .5 * w <= d * one <= 2 * w
+            if family(n) == family(o[0]) or o[1] >= 3 and abs(o[1] - 3 * count) <= 1 or splinters:
+                self.out.remove(o)
+                return True
+        return False
 
     def exchanged(self, n, d, now):
         """Cash for goods or goods for cash: not a gain, the thing given away was counted before. One payment can be for

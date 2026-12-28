@@ -43,7 +43,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.27"
+VERSION = "1.9.28"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -2253,7 +2253,9 @@ class Overlay:
                     except Exception as e:
                         print("Dziennik gry:", e)
                 log.read()
-                self.money.tick(now, dt, log.idle(now), log.sale, log.deal)
+                if log.path:
+                    self.money.gap(log.visits)
+                self.money.tick(now, dt, log.idle(now), log.sale, log.deal, log.order)
                 if self.money_parts() != self.bar_was:
                     self.q.put(("hud", None))
             except Exception as e:

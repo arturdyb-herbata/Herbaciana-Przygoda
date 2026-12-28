@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.27, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.28, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -65,6 +65,9 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
 - Pieniądze ze sprzedaży u Ange: otwórz jej sklep na zakładce Earnings, zanim je wyjmiesz.
   Program odczyta kwotę i po odłożeniu jej do skrzyni policzy ją jako "Sprzedane później".
   Bez tego zgaduje: co najmniej 3 Divine naraz, do pół godziny po sprzedaży.
+- Po otwarciu zakładki program czeka, aż wczytają się wszystkie ikony (zwykle do 3 sekund).
+- Przerabianie waluty (giełda, 3 na 1, splintery na kamień) to nie zarobek: liczy się tylko różnica
+  w cenie, na plus albo na minus.
 - Zakupy i rzeczy wystawione na sprzedaż (od 0,5 Divine) nie odejmują się od zarobku.
   To, co jest łupem, a co sprzedażą, program zgaduje, więc czasem może się pomylić.
 - "pauza": stoisz w kryjówce albo mieście dłużej niż 5 minut albo masz AFK. Czas wtedy nie leci.
