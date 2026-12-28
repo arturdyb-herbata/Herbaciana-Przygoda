@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.32, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.33, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -160,6 +160,9 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
 - Medaliony: gdy któryś domyka drogę, dostanie numer. Trzy działają na pokój, który już stoi:
   Estazunti (dodatkowa karta od Architekta) kładziesz na pole Architekta PRZED walką z nim,
   z kłódką na koniec drogi, którego szkoda stracić, a gdy droga jest bezpieczna, na jej osłonę albo na najlepszy pokój, strzałka podnosi poziom pokoju.
+- Surgeon's Ward obok Prosthetic Research ma 2 poziom. Program kładzie te karty obok siebie, a gdy masz medalion
+  ze strzałką, każe dać go na Surgeona: na 3 poziomie wymienisz w nim kończynę na taką z premią dla postaci.
+  Premia zostaje do śmierci, potem przepada.
 - Medalion Puhuarte (złota maska) losuje karty od nowa. Program każe najpierw położyć karty na drogę,
   a potem przelosować resztę. Kart od Architekta nie przelosuje.
   Przy 6/6 medalionach poleca go nawet dla jednej karty, żeby zwolnić miejsce.

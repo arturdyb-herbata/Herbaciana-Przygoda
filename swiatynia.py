@@ -245,6 +245,27 @@ class Reader:
             return False
         return float(self.cv2.matchTemplate(p, self.lock.astype(np.float32), self.cv2.TM_CCOEFF_NORMED).max()) > .75
 
+    @staticmethod
+    def _level(g, x, y):
+        """The level of a room: the game writes II, III or IV under the icon, and nothing at level I."""
+        x, y = round(x), round(y)
+        best = 1
+        for dy in (0, -2, 2, -4, 4):
+            p = g[y + 14 + dy:y + 22 + dy, x + 7:x + 38]
+            if p.shape != (8, 31):
+                continue
+            on = np.append(p.min(0) > 88, False)
+            runs, start = [], None
+            for i, o in enumerate(on):             # upright strokes, 1-3 pixels wide, 6-9 from each other
+                if o and start is None:
+                    start = i
+                elif not o and start is not None:
+                    runs.append((start, i - start))
+                    start = None
+            if 2 <= len(runs) <= 3 and all(w <= 3 for _, w in runs) and all(6 <= b[0] - a[0] <= 9 for a, b in zip(runs, runs[1:])):
+                best = max(best, len(runs))
+        return best
+
     def _plain(self, g, x, y):
         x, y = int(round(x)), int(round(y))
         return g[y - 12:y + 12, x - 12:x + 12].std() < 9
@@ -364,6 +385,7 @@ class Reader:
                             b.seen.add((i, j))
                             b.seen.add((j, i))
         b.fixed = [bool(r) for r in b.r]
+        b.level = {i: self._level(g, spot(*uv(i))[0] + mid, spot(*uv(i))[1]) for i in range(N) if b.r[i] in ROOMS}
         b.locks = {i for i in range(N) if b.r[i] and self._locked(g, spot(*uv(i))[0] + mid, spot(*uv(i))[1])}
         for i in range(N):
             if b.r[i] == "BOSS":
@@ -406,6 +428,7 @@ class Board:
         self.vaults = {}                   # cell: which vault lies there
         self.on = set()                    # vaults that the road already reaches
         self.shut = False                  # red "Close Temple": no moves until the temple is closed
+        self.level = {}                    # cell -> level of the room
         self.locks = set()                 # cells with the padlock: they survive the next closing of the temple
         self.no = set()                    # (cell, card, sides): places that the game did not light up
         self.dead = {}                     # broken paths (a bug of the game): no path joins them, rooms do. cell: sides
@@ -415,7 +438,7 @@ class Board:
         b = Board.__new__(Board)
         b.r, b.m, b.fixed, b.seen, b.cards = self.r[:], self.m[:], self.fixed, self.seen, self.cards
         b.medals, b.held, b.pick, b.greens = self.medals, self.held, self.pick, self.greens
-        b.shut, b.no, b.active, b.vaults, b.locks, b.kinds = self.shut, self.no, self.active, self.vaults, self.locks, self.kinds
+        b.shut, b.no, b.active, b.vaults, b.locks, b.kinds, b.level = self.shut, self.no, self.active, self.vaults, self.locks, self.kinds, self.level
         b.on, b.dead = self.on, self.dead
         b.scores, b.width, b.plus, b.slots, b.head = self.scores, self.width, self.plus, self.slots, self.head
         return b
@@ -959,6 +982,15 @@ def special(b, end, p):
     to_arch = p.goal is not None and p.goal[0] == "X"
     if star is not None and p.done and to_arch and not b.plus:
         out.append((star, p.goal[1], "na pole Architekta, przed walką"))
+    # Lordzik: a Flesh Surgeon has level II next to a Synthflesh Lab; the arrow makes it III, and then a limb can be
+    # exchanged there for one with a bonus (it is lost at death)
+    arrow, R = find("M2"), reach(end)
+    if arrow is not None and not b.active:
+        t = max((i for i in R if b.r[i] == "F" and b.level.get(i) == 2), key=lambda i: uv(i)[0], default=None)
+        if t is not None:
+            out.append((arrow, t, "na 3 poziom: kończyna z premią"))
+    if not b.active and any(b.r[i] == "F" and b.level.get(i, 1) >= 3 for i in R):
+        p.note = f"{p.note or ''} Surgeon ma 3 poziom: w środku wymienisz kończynę na lepszą (przepada po śmierci).".strip()
     out += padlocks(b, end, p, {i for _, i, _ in out})
     return out
 
@@ -1008,9 +1040,10 @@ def padlocks(b, end, p, busy):
                 if b.held < 5 and len(mine) - n < 2:
                     break
                 good = [t for t in free if end.r[t] in KEEP]
+                rank = lambda t: -1 if end.r[t] == "F" and b.level.get(t, 1) > 1 else KEEP.index(end.r[t])
                 if not good:
                     break
-                t, why = min(good, key=lambda t: (KEEP.index(end.r[t]), -uv(t)[0], t)), "na najlepszy pokój, który może zniknąć"
+                t, why = min(good, key=lambda t: (rank(t), -uv(t)[0], t)), "na najlepszy pokój, który może zniknąć"
         out.append((c, t, why))
         locked.add(t)
     return out
@@ -1101,12 +1134,15 @@ def spare(b, end, steps, want, done, later, closed, use):
         return [], end
     out, used = [], {c - n for c, _ in steps}
     kinds = [m[0] for m in b.medals]
-    if "M2" in kinds:                      # one level more does not help the road: this one goes first
+    taken = {c - n for c, _, _ in use}
+    arrow = next((j for j, m in enumerate(kinds) if m == "M2" and j not in taken), None)
+    waits = any(c[0] == "F" for c in b.cards) or any(b.r[i] == "F" and b.level.get(i, 1) < 3 for i in range(N))
+    if arrow is not None and (not waits or kinds.count("M2") - len(taken) > 1):       # one level more does not help the road: this one goes first
         R, busy = reach(end), {i for _, i, _ in use}
         t = next((i for kind in ("V", "T", "B", "A", "C", "Y", "G", "L", "S", "F", "W") for i in sorted(R)
                   if end.r[i] == kind and b.r[i] and i not in busy and i not in b.locks), None)
         if t is not None:
-            use.append((n + kinds.index("M2"), t, "na ten pokój, zwolni miejsce"))
+            use.append((n + arrow, t, "na ten pokój, zwolni miejsce"))
             left -= 1
     if b.active:
         return out, end
@@ -1314,7 +1350,7 @@ def aside(b, cards, used, key, boss, done=False, later=None, closed=()):
     """Spare cards as ends to the side: after a run ends disappear at random, better these than our road."""
     out, n0 = [], Need(b, key, boss)
     goal = uv(key) if key is not None else (10, 0)
-    for c, (kind, m) in enumerate(cards):
+    for c, (kind, m) in sorted(enumerate(cards), key=lambda x: x[1][0] == "F"):       # the Surgeon after the Synthflesh Lab
         if c in used or kind not in NEEDS:
             continue
         R, best = reach(b), None
@@ -1327,6 +1363,8 @@ def aside(b, cards, used, key, boss, done=False, later=None, closed=()):
             u, v = uv(t)
             far = abs(u - goal[0]) + abs(v - goal[1])
             good = sum(1 for k in range(4) if (j := NB[t][k]) >= 0 and b.r[j] in ROOMS and kind in ROOMS and joined(q, t, k))
+            if (kind, "F" if kind == "Y" else "Y") in {(k, b.r[j]) for k in ("F", "Y") for j in NB[t] if j >= 0}:
+                good += 3                  # they raise each other: level II, and III with the arrow
             if kind == "V":                # its chests depend on the rooms around it
                 good = sum(1 for j in NB[t] if j >= 0 and b.r[j] in ROOMS)
             if later is not None and BOSS in R:
@@ -1837,7 +1875,7 @@ class Watcher:
             if laid:
                 q = old.copy()             # a medallion laid on a room that already stands
                 q.medals, q.held, q.slots = self._moved(old, b), b.held, b.slots
-                q.plus, q.head, q.locks = b.plus or old.plus, b.head, old.locks | b.locks
+                q.plus, q.head, q.locks, q.level = b.plus or old.plus, b.head, old.locks | b.locks, {**old.level, **b.level}
                 b, bad = q, 0
             elif rolled:
                 pass
@@ -1873,7 +1911,7 @@ class Watcher:
                     if old.r[i] and b.r[i] in ROOMS:
                         q.r[i] = b.r[i]
                 q.held, q.slots, q.plus, q.head = b.held, b.slots, b.plus or old.plus, b.head
-                q.vaults, q.locks = b.vaults, old.locks | b.locks
+                q.vaults, q.locks, q.level = b.vaults, old.locks | b.locks, {**old.level, **b.level}
                 q.cards, q.medals, q.pick, q.greens, q.scores, q.width = b.cards, b.medals, b.pick, b.greens, b.scores, b.width
                 b = q
             elif bad > 2 or self.tries < 6:
