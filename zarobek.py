@@ -27,8 +27,12 @@ LATE = 15             # and so long after opening it an icon may still be missin
 ORDER_SEC = 7200      # an order on the exchange may take that long
 AREA = re.compile(r'Client \d+\] Generating level \d+ area "([^"]+)"')
 SOLD = re.compile(r"Client \d+\] (?:Ange: (?:Sold it!|I have a buyer!|Good news)|: Trade accepted\.)")
-DEAL = re.compile(r"Client \d+\] (?:Ange: |: Trade accepted\.)")
-ORDER = re.compile(r"Client \d+\] Ange: (?:Alright, your order is registered|I'll fill that in|I'll post it right away)")
+# the trader in the hideout can look like somebody else: Ange, or a skin from the shop of the game with its own words
+_SWORD = r"The Swordmaster: "
+_SKIN = r"[^:\]]*(?:Merchant|Syndicate|Shady|Wanderer|Trader)[^:\]]*: "
+DEAL = re.compile(r"Client \d+\] (?:Ange: |: Trade accepted\.|" + _SWORD + r"(?!Have you come|Stay a while|Ah\. You return|I remain|Whether by fate|Come\. Let us)|" + _SKIN + ")")
+ORDER = re.compile(r"Client \d+\] (?:Ange: (?:Alright, your order is registered|I'll fill that in|I'll post it right away)|" + _SWORD
+                   + r"(?:I will see it done|So it shall be|Leave it with me|I shall do my utmost)|" + _SKIN + ")")
 AFK = re.compile(r"Client \d+\] : AFK mode is now (ON|OFF)")
 
 
@@ -104,7 +108,7 @@ class GameLog:
 
 
 class Zarobek:
-    KEEP = ("base", "now", "known", "out", "sold", "rises", "played", "read_at", "read_played", "alive", "earn", "due", "booked")
+    KEEP = ("base", "now", "known", "out", "sold", "rises", "played", "read_at", "read_played", "alive", "earn", "due", "booked", "credit")
 
     def __init__(self, path, price, days_path=None):
         """price(name) -> value of one item in Divine, or None when it is not known."""
@@ -122,6 +126,7 @@ class Zarobek:
         self.earn, self.due = {}, {}          # money still in the shop; money taken from it, not yet in the stash
         self.earn_at, self.earn_last = 0.0, None
         self.days_path, self.days = days_path, {}      # day -> [earnings, sold, seconds of play]
+        self.credit = 0.0                     # Divine: cash from the exchange for things not yet seen gone
         self.booked = [0.0, 0.0, 0.0]                 # what of this session is already in the days
         self.new()
         try:
@@ -156,6 +161,7 @@ class Zarobek:
             for pile in (self.out, self.rises):
                 pile[:] = [o for o in pile if not (o[0] in d.get("drop", ()) and d["from"] <= o[2] <= d["to"])]
             self.out += [list(o) for o in d.get("add", ())]
+            self.book()                        # the day too, even when this session is already over
         except Exception:
             pass
 
@@ -199,7 +205,7 @@ class Zarobek:
             self.base = {t: dict(c) for t, c in self.now.items()} if keep else {}
             self.now = {t: dict(c) for t, c in self.base.items()}
             self.out, self.sold, self.rises = [], [], []       # [item, quantity, time]
-            self.first = {}
+            self.first, self.credit = {}, 0.0
             self.played = self.read_played = 0.0
             self.read_at = time.time() if self.base else 0.0
             self.last = None
@@ -413,17 +419,28 @@ class Zarobek:
         one = self.price(n)
         if one is None:
             return
+        if now - self.order > ORDER_SEC:
+            self.credit = 0.0
         self.rises = [r for r in self.rises if now - r[2] < ORDER_SEC]
         if d < 0:
             q = -d
+            sold = (since or now) <= self.order and now - self.order < ORDER_SEC      # it could go to the exchange
             for pile in (self.rises, self.sold):      # taken back what was put in a moment ago
                 for r in reversed(pile):
                     if q and r[0] == n and now - r[2] < 600:
                         t = min(q, r[1])
                         r[1] -= t
                         q -= t
+                        if sold and pile is self.rises:
+                            self.credit -= t * one     # loot of a moment ago: its price is not in "out"
                 pile[:] = [r for r in pile if r[1] > 0]
             if q * one >= BIG:
+                if n not in CASH and self.credit > 0 and sold:
+                    t = min(q * one, 1.15 * self.credit)       # this tab was not open since: here is what he sold for that cash
+                    self.credit -= t / 1.15
+                    q -= t / one
+                    if q * one < BIG:
+                        return
                 if n not in CASH and (since or now) <= self.deal:      # sold from a tab opened only after the payment?
                     for r in self.rises:
                         if r[0] in CASH and r[2] >= self.deal and .6 * q * one <= r[1] * self.price(r[0]) <= 1.2 * q * one:
@@ -441,7 +458,12 @@ class Zarobek:
                 self.out.remove(o)
                 d -= o[1]
         v, paid = d * one, self.from_shop(n, d, now)
-        if self.exchanged(n, d, now):
+        lost = lambda: sum(o[1] * (self.price(o[0]) or 0) for o in self.out)
+        w = lost()
+        known = self.exchanged(n, d, now)
+        if n in CASH and v >= BIG and not paid and now - self.order < SALE_SEC:
+            self.credit += v - (w - lost())
+        if known:
             return
         if self.remade(n, d, now):                # what went into it is gone for good: only the difference counts
             self.rises.append([n, d, now])

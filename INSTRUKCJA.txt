@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.28, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.29, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -139,6 +139,7 @@ TEMPLE OF ATZIRI (podpowiedzi, wersja próbna)
   Forest daje więcej Lineage tylko wtedy, gdy masz na atlasie Forest Mastery z opcją Lineage Gems.
   Program każe go podłączyć dopiero w wejściu, w którym zrobisz klucz i Atziri. Wcześniej pokazuje
   "jeszcze nie łącz" i omija go drogą, bo podłączony pokój przepada po zamknięciu świątyni.
+  Gdy Forestów jest kilka, prowadzi do tylu, do ilu starczy kart.
 - Gdy zabraknie kart na klucz, buduje samą drogę do Atziri tak, żeby w następnym runie było
   do klucza jak najbliżej. Wtedy klucza nie ruszaj.
 - Sacrifice Room niszczy pokój na końcu łańcucha. Program pokaże czerwone pole, gdy usunięcie
