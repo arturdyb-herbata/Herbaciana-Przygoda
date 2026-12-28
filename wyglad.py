@@ -27,6 +27,7 @@ UP = (126, 208, 255)
 DOWN = (255, 176, 96)
 LINE = (62, 77, 98)                      # quiet frame (panels, stash)
 DANGER = (240, 66, 52)
+GOOD = (116, 232, 146)                    # a good rune (more rarity, more experience)
 PAPER = (232, 215, 178)
 BROWN = (38, 26, 18)
 
@@ -150,10 +151,25 @@ def skull(size, color):
     return out
 
 
+def tick(size, color):
+    """Check mark: a good rune."""
+    n = size * 8
+    t = Image.new("L", (n, n))
+    d = ImageDraw.Draw(t)
+    pts = [(n * x / 100, n * y / 100) for x, y in ((14, 54), (39, 79), (86, 24))]
+    w = n * .17
+    d.line(pts, fill=255, width=round(w), joint="curve")
+    for x, y in pts:
+        d.ellipse((x - w / 2, y - w / 2, x + w / 2, y + w / 2), fill=255)
+    out = Image.new("RGBA", (size, size), color + (0,))
+    out.putalpha(t.resize((size, size), Image.LANCZOS))
+    return out
+
+
 # ---------- labels ----------
 def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
     """One label. parts: ("text"|"big"|"small", text, colour), ("icon", kind), ("up"|"down", text),
-    ("sep",), ("skull", colour), ("gap", px). k: size (1.0 at game height 1440)."""
+    ("sep",), ("skull"|"tick", colour), ("gap", px). k: size (1.0 at game height 1440)."""
     k = max(.72, k)
     H = round(h * k)
     pad = round(12 * k)
@@ -169,7 +185,7 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
             return ic
         if p[0] == "bag":
             return bag
-        if p[0] == "skull":
+        if p[0] in ("skull", "tick"):
             return round(23 * k)
         if p[0] == "sep":
             return round(15 * k)
@@ -187,8 +203,8 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
             im.alpha_composite(i, (round(x), round(cy - ic / 2)))
         elif t == "bag":
             im.alpha_composite(icon("torebka", bag), (round(x), round(cy - bag / 2)))
-        elif t == "skull":
-            i = skull(round(23 * k), p[1])
+        elif t in ("skull", "tick"):
+            i = (skull if t == "skull" else tick)(round(23 * k), p[1])
             im.alpha_composite(i, (round(x), round(cy - i.height / 2)))
         elif t == "sep":
             c = round(x + wide(p) / 2)
@@ -517,20 +533,20 @@ def smooth_rune(shape, n):
     return big.point(lambda v: max(0, min(255, int((v - 118) * 255 / 84))))
 
 
-def rune_tile(shape, size, ink, on=False, hot=False, seed=0, light=False):
-    """Rune on parchment; on = avoided (dark red), hot = mouse over it."""
+def rune_tile(shape, size, ink, on=False, hot=False, seed=0, light=False, good=False):
+    """Rune on parchment; on = marked (dark red, a good one green), hot = mouse over it."""
     n = size * SS
     r = round(size * .14) * SS
     im = Image.new("RGBA", (n, n))
     d = ImageDraw.Draw(im)
-    line = (255, 122, 100) if on else (255, 226, 160) if hot else (122, 96, 58)
+    line = (GOOD if good else (255, 122, 100)) if on else (255, 226, 160) if hot else (122, 96, 58)
     t = (2.6 if on or hot else 1.5) * SS
     d.rounded_rectangle((0, 0, n - 1, n - 1), r, fill=line + (255,))
     m = Image.new("L", (n, n))
     ImageDraw.Draw(m).rounded_rectangle((t, t, n - 1 - t, n - 1 - t), max(1, r - t), fill=255)
     if on:
-        body = shade((n, n), (166, 34, 26), (98, 14, 12))
-        ink = (255, 238, 222)
+        body = shade((n, n), *(((34, 128, 62), (12, 70, 34)) if good else ((166, 34, 26), (98, 14, 12))))
+        ink = (232, 255, 236) if good else (255, 238, 222)
     else:
         body = _paper(n, seed % 5)
         if light:                                          # the white rune would vanish on light parchment
@@ -542,7 +558,7 @@ def rune_tile(shape, size, ink, on=False, hot=False, seed=0, light=False):
     at = ((n - g.width) // 2,) * 2
     soft = Image.new("L", (n, n))
     soft.paste(g, (at[0], at[1] + SS))
-    im.paste((30, 0, 0) if on else (255, 250, 235) if not light else (40, 32, 26), (0, 0),
+    im.paste(((0, 24, 8) if good else (30, 0, 0)) if on else (255, 250, 235) if not light else (40, 32, 26), (0, 0),
              ImageChops.multiply(soft, m).point(lambda v: v * 5 // 12))
     im.paste(ink, at, g)
     return im.resize((size, size), Image.LANCZOS)
@@ -567,58 +583,65 @@ def menu_back(n, k):
     im.alpha_composite(icon("torebka", bag), (round(PAD * k), round(17 * k)))
     x = (PAD + 72) * k
     write(im, x, 36 * k, "Runy do omijania", "h", round(31 * k), GOLD)
-    write(im, x, 67 * k, "Kliknij runy, przed którymi mam ostrzegać", "r", round(20 * k), MUTED)
+    write(im, x, 67 * k, "Kliknij runy, które mam zaznaczać: złe na czerwono, dobre na zielono", "r", round(20 * k), MUTED)
     rule(im, PAD * k, W - PAD * k, (HEAD - 8) * k, k)
     return hard(im)
 
 
-def menu_cell(name, shape, kind, k, on, hot, seed):
+def menu_cell(name, shape, kind, k, on, hot, seed, good=False):
     """One rune with its name."""
     w, h, t = round(CELL_W * k), round(CELL_H * k), round(TILE * k)
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ink = {"rare": RARE_INK, "gold": GOLD_INK, "white": WHITE_INK}.get(kind, DARK_INK)
-    im.alpha_composite(rune_tile(shape, t, ink, on, hot, seed, kind == "white"), ((w - t) // 2, round(6 * k)))
+    im.alpha_composite(rune_tile(shape, t, ink, on, hot, seed, kind == "white", good), ((w - t) // 2, round(6 * k)))
     if on:
         s = round(25 * k)
         r = round(29 * k)
         b = Image.new("RGBA", (r * SS, r * SS))
         d = ImageDraw.Draw(b)
-        d.ellipse((0, 0, r * SS - 1, r * SS - 1), fill=(255, 122, 100, 255))
-        d.ellipse((SS * 1.6, SS * 1.6, r * SS - 1 - SS * 1.6, r * SS - 1 - SS * 1.6), fill=(74, 10, 10, 255))
+        d.ellipse((0, 0, r * SS - 1, r * SS - 1), fill=(GOOD if good else (255, 122, 100)) + (255,))
+        d.ellipse((SS * 1.6, SS * 1.6, r * SS - 1 - SS * 1.6, r * SS - 1 - SS * 1.6), fill=(8, 56, 26, 255) if good else (74, 10, 10, 255))
         b = b.resize((r, r), Image.LANCZOS)
-        q = skull(round(s * .74), (255, 236, 226))
+        q = tick(round(s * .74), (232, 255, 236)) if good else skull(round(s * .74), (255, 236, 226))
         b.alpha_composite(q, ((r - q.width) // 2, (r - q.height) // 2))
         im.alpha_composite(b, (w - (w - t) // 2 - round(r * .72), 0))
     px = round(16 * k)
-    color = (255, 150, 130) if on else GOLD if hot else CREAM
+    color = (GOOD if good else (255, 150, 130)) if on else GOLD if hot else CREAM
     write(im, (w - width(name, "b", px)) / 2, (TILE + 19) * k, name, "b", px, color)
     return im
 
 
-def menu_info(n, k, name=None, text=None, on=False):
+def menu_info(n, k, name=None, text=None, on=False, good=False):
     """Line under the runes: what the rune under the mouse does."""
     W = menu_size(n, k)[0] - round(2 * PAD * k)
     H = round((INFO - 18) * k)
     im = plate(W, H, LINE, round(9 * k), 1, None, (20, 28, 40), (17, 24, 35))
     x, cy, px = round(18 * k), H / 2, round(21 * k)
     if name:
-        x = write(im, x, cy, name, "b", px, (255, 150, 130) if on else GOLD) + 12 * k
+        x = write(im, x, cy, name, "b", px, (GOOD if good else (255, 150, 130)) if on else GOLD) + 12 * k
         write(im, x, cy, text, "r", px, CREAM)
     else:
         write(im, x, cy, "Najedź na runę, żeby zobaczyć, co daje potworom", "r", px, MUTED)
     return im
 
 
-def menu_count(count, k):
+def menu_count(count, k, good=0):
+    """How many runes are marked: the avoided ones and the good ones."""
     px, s = round(21 * k), round(25 * k)
-    text = f"Omijane runy: {count}" if count else "Nie omijasz żadnej runy"
-    w = round(width(text, "b", px) + (s + 10 * k if count else 0)) + 4
-    im = Image.new("RGBA", (w, round(40 * k)), INK + (255,))
+    parts = []
+    if count or not good:
+        parts.append((f"Omijane runy: {count}" if count else "Nie omijasz żadnej runy", skull(s, (255, 122, 100)) if count else None,
+                      (255, 150, 130) if count else MUTED))
+    if good:
+        parts.append((f"Dobre: {good}", tick(s, GOOD), GOOD))
+    im = Image.new("RGBA", (round(sum(width(t, "b", px) + (s + 9 * k if i else 0) for t, i, _ in parts) + 26 * k * (len(parts) - 1)) + 4,
+                            round(40 * k)), INK + (255,))
     x = 0
-    if count:
-        im.alpha_composite(skull(s, (255, 122, 100)), (0, round(20 * k - s / 2)))
-        x = s + 9 * k
-    write(im, x, 20 * k, text, "b", px, (255, 150, 130) if count else MUTED)
+    for text, i, color in parts:
+        if i:
+            im.alpha_composite(i, (round(x), round(20 * k - s / 2)))
+            x += s + 9 * k
+        x = write(im, x, 20 * k, text, "b", px, color) + 26 * k
     return im
 
 

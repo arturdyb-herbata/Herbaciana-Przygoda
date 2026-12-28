@@ -173,10 +173,13 @@ RUNY DO OMIJANIA (ostrzeżenie na czerwono)
 ------------------------------------------
 - Runy po lewej stronie nagrody to wzmocnienia potworów. SHIFT+F7 (albo menu ikony ->
   "Runy do omijania...") otwiera okienko ze wszystkimi 33 runami.
-- Klik na runę = ostrzegaj, drugi klik = nie ostrzegaj. Zapisuje się od razu.
+- Klik na runę = zaznaczaj, drugi klik = nie zaznaczaj. Zapisuje się od razu.
   Po najechaniu na runę widać na dole, co daje potworom. Esc albo SHIFT+F7 zamyka.
 - Gdy zaznaczona runa jest przy nagrodzie: czerwona ramka na runie, cena na czerwono
-  i napis z czaszką i nazwą runy. Ceny pojawiają się pierwsze, ostrzeżenia ułamek sekundy później.
+  i napis z czaszką i nazwą runy.
+- Opulent (więcej rzadkości) i Wisdom (więcej expa) są dobre, więc po zaznaczeniu
+  świecą na zielono z ptaszkiem. Cena nie robi się wtedy czerwona.
+- Ceny pojawiają się pierwsze, ostrzeżenia ułamek sekundy później.
 - Na start zaznaczona jest tylko Bloodletting (brak leechu).
 - Folder "grozne_runy" ze starszych wersji nie jest już używany, można go usunąć.
 

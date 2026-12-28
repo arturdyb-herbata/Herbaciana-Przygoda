@@ -42,7 +42,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.24"
+VERSION = "1.9.25"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -702,6 +702,7 @@ RUNES = {
     "Power": ("wzmocnione", "Wzmocnione potwory (Empowered)"),
 }
 RUNE_LAYER = {"Opulent": 1, "Wisdom": 2}              # gold and white line in the game; the rest is dark
+RUNE_GOOD = ("Opulent", "Wisdom")                      # these help you: marked in green, not as a warning
 RUNE_RARE = ("Life", "Bond", "Soul", "Death", "Oath", "Time", "Power")
 RUNE_TILE = 48             # size of a rune icon at game height 1440
 RUNE_MATCH = 0.57          # how similar a rune must be (0-1); right ones score 0.6-0.93, other things below 0.5
@@ -894,7 +895,12 @@ def reread_missing(img, ox, oy, lines, rows, runes, prices):
 
 def bad_runes(row):
     """The runes of this reward that you chose to avoid."""
-    return [r for r in row.get("runes", []) if r[0] in SET["avoid"]]
+    return [r for r in row.get("runes", []) if r[0] in SET["avoid"] and r[0] not in RUNE_GOOD]
+
+
+def good_runes(row):
+    """The good runes of this reward that you marked."""
+    return [r for r in row.get("runes", []) if r[0] in SET["avoid"] and r[0] in RUNE_GOOD]
 
 
 class RuneMenu:
@@ -967,12 +973,12 @@ class RuneMenu:
         if key not in self.pics:
             kind = "gold" if n == "Opulent" else "white" if n == "Wisdom" else "rare" if n in RUNE_RARE else "dark"
             self.pics[key] = self.pic(wyglad.menu_cell(n, self.shapes[n], kind, self.k, key[1], key[2],
-                                                       self.names.index(n)))
+                                                       self.names.index(n), n in RUNE_GOOD))
         self.c.itemconfig(self.cells[n][0], image=self.pics[key])
 
     def show_info(self):
         n = self.hot
-        self.info_pic = self.pic(wyglad.menu_info(len(RUNES), self.k, n, RUNES[n][1] if n else None, n in SET["avoid"]))
+        self.info_pic = self.pic(wyglad.menu_info(len(RUNES), self.k, n, RUNES[n][1] if n else None, n in SET["avoid"], n in RUNE_GOOD))
         self.c.itemconfig(self.info, image=self.info_pic)
 
     def over(self, x, y):
@@ -1002,7 +1008,8 @@ class RuneMenu:
             self.win.geometry(f"+{e.x_root - self.drag[0]}+{e.y_root - self.drag[1]}")
 
     def count(self):
-        self.sum_pic = self.pic(wyglad.menu_count(len(SET["avoid"]), self.k))
+        good = sum(n in RUNE_GOOD for n in SET["avoid"])
+        self.sum_pic = self.pic(wyglad.menu_count(len(SET["avoid"]) - good, self.k, good))
         self.c.itemconfig(self.sum, image=self.sum_pic)
 
     def toggle(self, n):
@@ -2406,16 +2413,20 @@ class Overlay:
             lx, ly = max(text_right(rows), r["x"] + r["w"] - 14 * k) + 26 * k, r["y"] + r["h"] / 2
             self._put(w.price_tag(r, sizes, k, bool(bad)), lx, ly - 23 * k, "rewards")
             end = lx + sizes[1]
-            if bad:
-                for _, bx, by, q in bad:
-                    self._put(w.ring(q + 10, q + 10, w.DANGER, 3.4, round(8 * k)), bx - 5, by - 5, "rewards")
-                names = list(dict.fromkeys(b[0] for b in bad))
-                parts = [("skull", (255, 226, 214))]
+            for found, mark, line, tint, ink, thin in (
+                    (bad, ("skull", (255, 226, 214)), w.DANGER, (200, 30, 20), (255, 238, 228), (255, 190, 172)),
+                    (good_runes(r), ("tick", w.GOOD), w.GOOD, (24, 130, 58), (232, 255, 236), (176, 236, 192))):
+                if not found:
+                    continue
+                for _, bx, by, q in found:
+                    self._put(w.ring(q + 10, q + 10, line, 3.4, round(8 * k)), bx - 5, by - 5, "rewards")
+                names = list(dict.fromkeys(b[0] for b in found))
+                parts = [mark]
                 for i, n in enumerate(names):
-                    parts.append(("text", n + ("," if i < len(names) - 1 and len(names) > 2 else ""), (255, 238, 228)))
+                    parts.append(("text", n + ("," if i < len(names) - 1 and len(names) > 2 else ""), ink))
                     if len(names) < 3:
-                        parts.append(("thin", RUNES[n][0], (255, 190, 172)))
-                self._label(end + 10 * k, ly, parts, "rewards", w.DANGER, k, tint=(200, 30, 20), thick=2.2)
+                        parts.append(("thin", RUNES[n][0], thin))
+                end = self._label(end + 10 * k, ly, parts, "rewards", line, k, tint=tint, thick=2.2)
         self.visible = True
         if self.hide_job:
             self.root.after_cancel(self.hide_job)
