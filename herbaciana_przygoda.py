@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.37"
+VERSION = "1.9.38"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -329,6 +329,7 @@ QTY_ANY_RE = re.compile(r"(?<![\dA-Za-z])([\dIlO]{1,2})\s?[xX×]\s+([A-Z][A-Za-z
 GEM_RE = re.compile(r"(Skill\s*Level\s*\d+\s*[:;]|Support\s*[:;]|Skill\s*[:;])\s*([A-Za-z].+?)[\s|.,]*$", re.I)
 # fallback when the icon right next to the text eats the start ("kill Level 20: ...", "#ill Leve1 2O: ...")
 GEM_LOOSE_RE = re.compile(r"(?:ill|kill|l)?\s*Lev\w{0,3}\s*[\dOoIl]{1,2}\s*[:;.,]?\s+([A-Z][A-Za-z' \-]{3,}?)[\s|.,]*$")
+UNIQUE_RE = re.compile(r"^\W*(Rare\s+)?[UL][nri]{1,2}[il1|!í]?[qgp]u[eo]\s+([A-Za-z][A-Za-z ]{2,})\W*$", re.I)
 SPECIAL = ("verisium pile", "unique jewellery", "unique jewelry")
 
 
@@ -351,6 +352,9 @@ def parse_reward(text):
     if m and "(" not in t:
         return 1, m.group(1).strip(), "gem"
     low = t.lower().strip(" |.,")
+    m = UNIQUE_RE.search(t)
+    if m:                                      # "Unique Helmet", "Rare Unique Item": the game does not say which one
+        return 1, ("Rare " if m.group(1) else "") + "Unique " + m.group(2).strip().title(), "special"
     for sp in SPECIAL:
         if low.endswith(sp):
             return 1, sp.title(), "special"
@@ -520,6 +524,98 @@ def bar_rows(img, share=1.0):
     m = (r > 155) & (r >= g) & (g >= b) & ((r - b) > 14) & ((r - b) < 65) & ((r - g) < 30)
     rows = m.mean(axis=1) > 0.25 / share   # share: this picture is only the left part of the game
     return int(rows.sum())
+
+def bar_boxes(img):
+    """The reward bars one by one: [(left, top, right, bottom)] in the picture of the scan region."""
+    k = img.height / 1252                      # 1252: height of the scan region at game height 1440
+    a = np.asarray(img.convert("RGB"), dtype=np.int16)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    m = (r > 150) & (r >= g) & (g >= b) & ((r - b) > 10) & ((r - b) < 70)
+    wide = round(340 * k)
+    if m.shape[1] <= wide:
+        return []
+    c = np.pad(np.cumsum(m, axis=1, dtype=np.int32), ((0, 0), (1, 0)))
+    part = c[:, wide:] - c[:, :-wide]          # how much parchment there is in every piece of that width
+    on = np.append(part.max(axis=1) > 0.6 * wide, False)
+    out, top = [], None
+    for y, o in enumerate(on):
+        if o and top is None:
+            top = y
+        elif not o and top is not None:
+            if 34 * k < y - top < 130 * k:
+                x = int(part[top:y].sum(axis=0).argmax())
+                cols = np.flatnonzero(m[top:y].mean(axis=0) > 0.4)
+                cols = cols[(cols >= x) & (cols < x + wide + 420 * k)]
+                gaps = np.flatnonzero(np.diff(cols) > 14 * k)
+                right = int(cols[gaps[0]] if len(gaps) and cols[gaps[0]] > x + wide * .9 else cols[-1])
+                out.append((x, top, right + 1, y))
+            top = None
+    if len(out) > 1:                           # one window: the same right edge
+        mid = sorted(q[2] for q in out)[len(out) // 2]
+        out = [(q[0], q[1], mid, q[3]) for q in out if abs(q[2] - mid) < 40 * k]
+    return out
+
+
+def bar_text(img, box):
+    """The name in one bar, dark on white, without its underline: (picture, x, y, w, h) or None.
+    Windows reads underlined words ("Unique") as rubbish and spoils the lines around them too."""
+    k = img.height / 1252
+    x1, y0, y1 = box[2] - round(5 * k), box[1] + round(5 * k), box[3] - round(5 * k)
+    x0 = max(0, x1 - round(560 * k))
+    a = np.asarray(img.crop((x0, y0, x1, y1)).convert("L"), dtype=np.float32)
+    paper = float(np.median(a[:, a.shape[1] // 2:]))
+    dark = a < paper * 0.62
+    need = 28 * k                              # a line this long is no letter
+    for y in range(dark.shape[0] // 2, dark.shape[0]):
+        edge = np.flatnonzero(np.diff(np.pad(dark[y].astype(np.int8), 1)))
+        for s, e in zip(edge[::2], edge[1::2]):
+            if e - s > need:
+                lo, hi = max(0, y - 1), min(a.shape[0], y + 2)
+                a[lo:hi, s:e] = paper
+    dark = a < paper * 0.62
+    cols = np.flatnonzero(dark.sum(axis=0) > 0)
+    if len(cols) < 10:
+        return None
+    gaps = np.flatnonzero(np.diff(cols) > 26 * k)          # left of the name: a wide gap, then the runes
+    left = int(cols[gaps[-1] + 1]) if len(gaps) else int(cols[0])
+    rows = np.flatnonzero(dark[:, left:].sum(axis=1) > 0)
+    if cols[-1] - left < 40 * k or len(rows) < 8 * k:
+        return None
+    pad = round(6 * k)
+    cut = a[max(0, rows[0] - 2):rows[-1] + 3, max(0, left - 3):cols[-1] + 4]
+    cut = np.clip((cut - paper * 0.25) / (paper * 0.7) * 255, 0, 255)
+    cut = np.pad(cut, 4 * pad, constant_values=255).astype(np.uint8)
+    pic = Image.fromarray(cut)
+    zoom = max(1.0, 1.5 / k)
+    pic = pic.resize((round(pic.width * zoom), round(pic.height * zoom)), Image.BICUBIC).convert("RGB")
+    return pic, x0 + left, y0 + int(rows[0]), int(cols[-1]) - left + 1, int(rows[-1] - rows[0]) + 1
+
+
+def read_rewards(img, ox, oy, prices):
+    """(lines, rows) of the reward window. When the whole picture gives less than there are bars,
+    the bars that are missing are read one by one."""
+    lines = [(t, x + ox, y + oy, w, h) for t, x, y, w, h in ocr_lines(img)]
+    rows = evaluate(lines, prices)
+    boxes = bar_boxes(img)
+    if len(boxes) < 2 or len(rows) >= len(boxes):
+        return lines, rows
+    try:
+        for x0, y0, x1, y1 in boxes:
+            inside = [l for l in lines if y0 <= l[2] + l[4] / 2 - oy <= y1 and l[1] - ox < x1]
+            if any(y0 <= r["y"] + r["h"] / 2 - oy <= y1 and (r["ex"] is not None or r["kind"] != "item") for r in rows):
+                continue
+            got = bar_text(img, (x0, y0, x1, y1))
+            if not got:
+                continue
+            pic, x, y, w, h = got
+            text = " ".join(t for t, *_ in ocr_lines(pic)).strip()
+            if text:
+                lines = [l for l in lines if l not in inside] + [(text, x + ox, y + oy, w, h)]
+        rows = evaluate(lines, prices)
+    except Exception as e:
+        print("Nagrody, wiersz po wierszu:", repr(e))
+    return lines, rows
+
 
 def virtual_screen():
     """(x, y, w, h) of the whole desktop (all monitors)."""
@@ -2632,8 +2728,7 @@ class Overlay:
         try:
             self.prices.ensure_fresh()
             img, ox, oy = capture_primary()
-            lines = [(t, x + ox, y + oy, w, h) for t, x, y, w, h in ocr_lines(img)]
-            rows = evaluate(lines, self.prices)
+            lines, rows = read_rewards(img, ox, oy, self.prices)
             if not rows:
                 try:
                     img.save(os.path.join(HERE, "debug_ekran.png"))
@@ -2699,8 +2794,7 @@ class Overlay:
                 if self.visible or bars < 6 or time.time() - last_fail < 2.0:
                     continue
                 self.prices.ensure_fresh()
-                lines = [(t, x + ox, y + oy, w, h) for t, x, y, w, h in ocr_lines(img)]
-                rows = evaluate(lines, self.prices)
+                lines, rows = read_rewards(img, ox, oy, self.prices)
                 try:   # last OCR result, handy when something is not priced
                     with open(os.path.join(HERE, "ostatni_odczyt.txt"), "w", encoding="utf-8") as f:
                         f.write("\n".join(t for t, *_ in lines))
