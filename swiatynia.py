@@ -322,7 +322,7 @@ class Reader:
         """How many medallions there are (0-6). Header "(6/6)": the first digit is the same picture as the last."""
         import cv2
         W = g.shape[1]
-        n = sum(float(g[y - 22:y + 23, x - 22:x + 23].std()) > 5 for y in (732, 876, 1020) for x in (W - 225, W - 81))
+        n = sum(float(g[y - 22:y + (10 if y == 1020 else 23), x - 22:x + 23].std()) > 5 for y in (732, 876, 1020) for x in (W - 225, W - 81))
         last, first = g[632:651, W - 73:W - 61], g[629:654, W - 98:W - 74]
         if last.std() < 8:
             return 0                       # the panel is closed
@@ -410,7 +410,7 @@ class Reader:
             strip, self.window["okno3"].astype(np.uint8), self.cv2.TM_CCOEFF_NORMED).max()) > .75
         b.head = g[629:654, g.shape[1] - 98:g.shape[1] - 74], g[632:651, g.shape[1] - 73:g.shape[1] - 61]
         b.slots = {(x, y) for y in (732, 876, 1020) for x in (g.shape[1] - 225, g.shape[1] - 81)
-                   if float(g[y - 22:y + 23, x - 22:x + 23].std()) > 5}
+                   if float(g[y - 22:y + (10 if y == 1020 else 23), x - 22:x + 23].std()) > 5}
         if "X" in b.r and self.plus is not None:                     # does Estazunti's medallion already lie on the Architect?
             x, y = spot(*uv(b.r.index("X")))
             x, y = round(x + mid) - 15, round(y) + 20
@@ -1607,13 +1607,16 @@ class Watcher:
                 out["c", j] = cut(CARD_X - 20, y - 20, 40, 40), CARD_X, y
         for j in range(3):
             for x in (225, 81):
-                out["m", j, x] = cut(-x - 20, 712 + 144 * j, 40, 40), -x, 732 + 144 * j
+                # lowest row: with Rage the list "Mana, Spirit..." grows up to its lower half, so only the upper one counts
+                out["m", j, x] = cut(-x - 20, 712 + 144 * j, 40, 24 if j == 2 else 40), -x, 732 + 144 * j
         return out
 
     def _alike(self, p, q):
         """The same picture? An icon under the mouse moves and shines a little."""
         import cv2
         p, q = p.astype(np.float32), q.astype(np.float32)
+        if np.abs(p - q).mean() < 1.5:     # nothing has changed, whatever it is
+            return True
         if p[4:-4, 4:-4].std() < 9 or q[4:-4, 4:-4].std() < 9:         # empty, or a path
             return p.std() < 14 and q.std() < 14 and abs(p.mean() - q.mean()) < 7
         return float(cv2.matchTemplate(q, p[4:-4, 4:-4], cv2.TM_CCOEFF_NORMED).max()) > .6

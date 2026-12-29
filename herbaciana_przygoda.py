@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.35"
+VERSION = "1.9.36"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1114,7 +1114,12 @@ class SettingsMenu(RuneMenu):
             ("Strona programu", "page", False), ("Zamknij", "close", True)], self.hot, self.ov.update_button())
         return im
 
+    late = None
+
     def paint(self, *_):
+        self.late = None
+        if not self.win:
+            return
         self.shown = self.pic(self.make())
         self.c.itemconfig(self.item, image=self.shown)
 
@@ -1126,7 +1131,8 @@ class SettingsMenu(RuneMenu):
         hot = z[1:] if z else None
         if hot != self.hot:
             self.hot = hot
-            self.paint()
+            if not self.late:                  # a quick move over many options is one drawing, not ten
+                self.late = self.win.after(15, self.paint)
 
     def press(self, e):
         z = self.zone(e.x, e.y)

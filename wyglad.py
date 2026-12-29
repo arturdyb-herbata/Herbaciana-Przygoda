@@ -88,6 +88,11 @@ def mix(a, b, k):
 
 def plate(w, h, line, radius, thick=1.6, tint=None, top=INK2, bottom=INK):
     """Rounded label: dark outline, coloured line, body slightly lighter at the top."""
+    return _plate(w, h, tuple(line), radius, thick, tint and tuple(tint), tuple(top), tuple(bottom)).copy()
+
+
+@functools.lru_cache(maxsize=160)
+def _plate(w, h, line, radius, thick, tint, top, bottom):
     W, H, r = w * SS, h * SS, radius * SS
     im = Image.new("RGBA", (W, H))
     d = ImageDraw.Draw(im)
@@ -110,6 +115,13 @@ def plate(w, h, line, radius, thick=1.6, tint=None, top=INK2, bottom=INK):
 
 def write(im, x, cy, text, kind, px, color):
     """Text centred vertically on cy (by the height of capital letters). Returns its right edge."""
+    s, end = _text(text, kind, px)
+    im.paste(color, (round(x) - 1, round(cy) - round(px)), s)
+    return x + end
+
+
+@functools.lru_cache(maxsize=600)
+def _text(text, kind, px):
     f = font(kind, px * SS)
     w = int(f.getlength(text)) + 4 * SS
     top, bot = f.getbbox("H", anchor="ls")[1], 0
@@ -117,8 +129,7 @@ def write(im, x, cy, text, kind, px, color):
     base = px * SS + round((bot - top) / 2)
     ImageDraw.Draw(t).text((SS, base), text, font=f, fill=255, anchor="ls")
     s = t.resize((max(1, round(t.width / SS)), max(1, round(t.height / SS))), Image.LANCZOS)
-    im.paste(color, (round(x) - 1, round(cy) - round(px)), s)
-    return x + f.getlength(text) / SS
+    return s, f.getlength(text) / SS
 
 
 def arrow(im, x, cy, size, up, color):
