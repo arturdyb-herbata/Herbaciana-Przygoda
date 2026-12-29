@@ -120,15 +120,42 @@ TITLE = ("iVBORw0KGgoAAAANSUhEUgAAAFgAAAAPCAAAAABFdVenAAAE/klEQVQ4EQXBCVAVZQAA4P
          "lVyeQZX08HHmX8G3wQVX+2zIBvoRVkjgO3res6V7KRymGvpkwAShjVks6bC2Q2I80J2wrVJxrBZTXZLbdIgIpIBFcEOsKmCGAqFJ44CgBzyKhS"
          "WDE1hXopvkB6N48gz5gTCl91q8miLKEU3EBG5EZtJR0+Q9mok5mEFEZRu6CD3RpdjAAZ1JLjroinWEJ4T1eERKHwaYNr6FSooPWaDzf0F/jiuU"
          "GBvYAAAAAElFTkSuQmCC")
-LEVEL = re.compile(r"\b.{0,2}evel\s*([0-9OQIl|SB]{1,3})\b", re.I)
-DIGITS = str.maketrans("OoQqIil|SsBb", "000011115588")
+NUMBERS = ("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")      # 0-9, each 14 x 20
 
 
 class Card:
     """The window of the character has its name and level at the top; it opens on the left side of the screen."""
 
     def __init__(self):
-        self.title, self.last, self.done = None, None, False
+        self.title, self.digits, self.last, self.done = None, None, None, False
 
     def area(self, rect):
         k = (rect[3] - rect[1]) / 1440
@@ -144,9 +171,49 @@ class Card:
         _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(a[25:62, 160:285], self.title, cv2.TM_CCOEFF_NORMED))
         return (2 * (x + 160), 2 * (y + 25)) if score > .7 else None
 
+    def number(self, img):
+        """The level: the only white thing in its line, the letters are yellowish. We read the digits ourselves: Windows
+        with Polish as its language spoils English words."""
+        import base64
+        import cv2
+        if self.digits is None:
+            a = cv2.imdecode(np.frombuffer(base64.b64decode(NUMBERS), np.uint8), 0)
+            self.digits = [a[:, 14 * d:14 * d + 14].astype(np.float32) for d in range(10)]
+        a = img.astype(np.int32)
+        w = np.clip(a.min(2) - 2 * np.clip(a.max(2) - a.min(2) - 22, 0, None), 0, 255).astype(np.uint8)
+        w = cv2.resize(w, (round(w.shape[1] * 30 / w.shape[0]), 30), interpolation=cv2.INTER_AREA if w.shape[0] > 30 else cv2.INTER_CUBIC)
+        w = cv2.copyMakeBorder(w, 8, 8, 12, 12, cv2.BORDER_CONSTANT, value=15)
+        on = np.append((w > 90).any(0), False)
+        runs, start = [], None
+        for i, o in enumerate(on):
+            if o and start is None:
+                start = i
+            elif not o and start is not None:
+                if 14 < i - start < 29:          # two digits that touch: cut where the least is white
+                    c = start + 5 + int(w[:, start + 5:i - 5].astype(int).sum(0).argmin())
+                    runs.append((start, c))
+                    start = c
+                runs.append((start, i))
+                start = None
+        text = ""
+        for x0, x1 in runs:
+            rows = np.flatnonzero((w[:, x0:x1] > 90).any(1))
+            if rows[-1] - rows[0] < 9:           # dust
+                continue
+            m, y = (x0 + x1) // 2, rows[0]
+            p = w[max(0, y - 5):y + 21, max(0, m - 10):m + 10].astype(np.float32)
+            if not 4 <= x1 - x0 <= 16 or p.shape[0] < 20 or p.shape[1] < 14:
+                return 0
+            (second, _), (score, d) = sorted((float(cv2.matchTemplate(p, t, cv2.TM_CCOEFF_NORMED).max()), d)
+                                             for d, t in enumerate(self.digits))[-2:]
+            if score < .62 or score - second < .04:
+                return 0
+            text += str(d)
+        return int(text) if 0 < len(text) <= 3 and 0 < int(text) <= 100 else 0
+
     def look(self, img, ocr):
         """(name, level) once for every opening of the window, after two equal readings; otherwise None.
-        ocr: a function that takes a picture and gives [(text, x, y, w, h)]."""
+        The name is "" when Windows can not read it. ocr: a function that takes a picture and gives [(text, x, y, w, h)]."""
         at = self.is_open(img)
         if not at:
             self.last, self.done = None, False
@@ -156,21 +223,24 @@ class Card:
         from PIL import Image
         k = img.shape[0] / 215
 
-        def text(x0, y0, x1, y1):                # a place counted from that word
+        def part(x0, y0, x1, y1):                # a place counted from that word
             x0, y0, x1, y1 = (max(0, round((v + at[i % 2]) * k)) for i, v in enumerate((x0, y0, x1, y1)))
-            im = Image.fromarray(img[y0:y1, x0:x1])
-            im = im.resize((round(im.width * 80 / im.height), 80), Image.BICUBIC)       # Windows does not read small ones
-            return " ".join(t for t, *_ in ocr(im))
+            return img[y0:y1, x0:x1]
 
-        name, m = text(-27, 57, 202, 82), LEVEL.search(text(-262, 91, -10, 121))
+        lvl = self.number(part(-262, 91, -10, 121))
+        if not lvl or lvl != self.last:
+            self.last = lvl or None
+            return None
+        self.done = True
+        im = Image.fromarray(part(-27, 57, 202, 82))
+        try:                                     # Windows does not read small ones
+            name = " ".join(t for t, *_ in ocr(im.resize((round(im.width * 80 / im.height), 80), Image.BICUBIC)))
+        except Exception as e:
+            print("Nick w oknie postaci:", repr(e))
+            name = ""
         name = re.sub(r"\W+", "", name)
-        lvl = int(m[1].translate(DIGITS)) if m else 0
-        got = (name, lvl) if len(name) >= 3 and 0 < lvl <= 100 else None
-        if got and got == self.last:
-            self.done = True
-            return got
-        self.last = got
-        return None
+        print(f"Okno postaci: nick {name!r}, poziom {lvl}")
+        return name if len(name) >= 3 else "", lvl
 
 
 def alike(a, b):
@@ -298,9 +368,17 @@ class Xp:
     def seen_card(self, name, lvl):
         """The window of the character says who is played. True when that is something new."""
         with self.lock:
-            best = max(self.mine(), key=lambda n: alike(n, name), default=None)
-            near = alike(best, name) if best else 0
-            known = near == 1 or near >= .8 and (self.chars[best]["lvl"] or 0) <= lvl     # Tea2 at 20 is not Tea1 at 90
+            own = self.mine()
+            if name:
+                best = max(own, key=lambda n: alike(n, name), default=None)
+                near = alike(best, name) if best else 0
+                # Tea2 at 20 is not Tea1 at 90; a name read badly still counts when the level is the same
+                have = (self.chars[best]["lvl"] or 0) if best else 0
+                known = near == 1 or near >= .8 and have <= lvl or near >= .5 and have == lvl
+            else:                                          # only the level: who has it?
+                best = next((n for n in [self.me] + own if n in self.chars and self.chars[n]["lvl"] == lvl), self.me)
+                known = best is not None and (self.chars[best]["lvl"] or 0) <= lvl
+                name = "Postać"
             who = best if known else name[:1].upper() + name[1:].lower()
             if known and (self.chars[who]["lvl"] or 0) >= lvl and who == self.me:
                 return False                               # the log knows better: it saw every new level
@@ -320,7 +398,7 @@ class Xp:
     def rename(self, name):
         """The log writes the name as it is; the one read from the window goes away."""
         for n, c in list(self.chars.items()):
-            if c.get("card") and name not in self.chars and alike(n, name) >= .7:
+            if c.get("card") and name not in self.chars and (alike(n, name) >= .6 or n == "Postać" and self.me == n):
                 self.chars[name] = self.chars.pop(n)
                 self.chars[name].pop("card")
                 if self.me == n:

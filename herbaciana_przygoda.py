@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.36"
+VERSION = "1.9.37"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -2048,7 +2048,7 @@ class Overlay:
             got = self.xp_card.look(np.frombuffer(shot.rgb, np.uint8).reshape(shot.height, shot.width, 3), ocr_lines)
             if got and self.xp.seen_card(*got):
                 self.xp.save()
-                self.q.put(("msg", f"Mam Twoją postać: {self.xp.me}, poziom {self.xp.level}"))
+                self.q.put(("msg", f"Mam Twoją postać: {self.xp.me}, poziom {self.xp.level}" if self.xp.me != "Postać" else f"Mam Twój poziom: {self.xp.level}"))
         except Exception as e:
             print("Okno postaci:", repr(e))
 
