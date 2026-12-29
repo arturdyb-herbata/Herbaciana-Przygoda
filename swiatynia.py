@@ -29,7 +29,7 @@ NAMES = {"P": "Path", "G": "Guardhouse", "TB": "Transcendent Barracks", "LB": "L
          "X": "Architekt", "K": "klucz", "SR": "Sacrifice Room", "M1": "Estazunti", "M2": "poziomu (strzałka)", "M3": "z kłódką", "M4": "Puhuarte", "M5": "Hayoxi", "M6": "Zantipi", "O": "medalion", "?": "nieznany pokój"}
 # the vaults of the Architect, by the number of the picture (names of the icons from the game files)
 VAULTS = {0: "z tabletami", 1: "z Lineage Support", 2: "z walutą", 3: "z runami", 4: "z unikatem", 5: "z wyjmowaniem run",
-          6: "Desert", 7: "Forest", 8: "Swamp"}
+          6: "Desert", 7: "Forest", 8: "Swamp", 9: "Mountain"}
 # the cards of the Architect besides the key, the best first: for Lineage Support gems (Forest counts with the atlas
 # passive Forest Mastery) or for currency
 REWARDS = {"lineage": (1, 7, 2, 4, 8), "waluta": (2, 1, 4, 8, 7), "": ()}
@@ -539,9 +539,14 @@ def _commander(b, R, start, without):
     return False
 
 
+def wall(b, j, k):
+    """The closed side of a straight path: no path card joins it (dark in the game 70 times of 71), a room does."""
+    return b.r[j] == "P" and b.m[j] in (3, 12) and not b.m[j] >> k & 1
+
+
 def holds(b, R, t, sides):
     """Paths of the road that a path card with these open sides could join on cell t."""
-    return [j for k, j in enumerate(NB[t]) if j in R and b.r[j] == "P" and sides >> k & 1]
+    return [j for k, j in enumerate(NB[t]) if j in R and b.r[j] == "P" and sides >> k & 1 and not wall(b, j, k ^ 1)]
 
 
 def fits(b, R, t, card, sides=0):
@@ -555,7 +560,7 @@ def fits(b, R, t, card, sides=0):
             continue
         if card == "P" and b.r[j] not in ROOMS and not (sides >> k & 1 and (b.r[j] == "P" or is_open(b, j, k ^ 1))):
             continue
-        if card == "P" and j in b.dead:
+        if card == "P" and (j in b.dead or wall(b, j, k ^ 1)):
             continue
         at.append(j)
         touch = touch or j in R
@@ -574,7 +579,7 @@ def fits(b, R, t, card, sides=0):
         """The A-B-A rule: B is the only support and already has an A."""
         return kind in kinds and not kinds & set(saves) and _near(b, first(kind), same, t) > 0
     if card in ("G", "TB"):
-        return not blocked("Y", ("G", "TB"), "P", "C", "A", "S")
+        return True                        # also at a Lab that already has a garrison (green in the game: 3 of 3)
     if card == "A":
         return kinds & {"P", "B", "L"} or not any(b.r[j] in GARRISON and _near(b, j, ("A", "Y"), t) for j in at)
     if card == "B":
