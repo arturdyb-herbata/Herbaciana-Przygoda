@@ -102,6 +102,8 @@ class Reader:
     def is_open(self, rgb, which="okno"):
         """rgb: the WINDOW piece, 120 x 100."""
         g = _gray(rgb)
+        if g.std() < 5:                    # one colour (a black loading screen): OpenCV would call it a perfect match
+            return 0.0
         m = self.cv2.matchTemplate(self.window[which], g[4:-4, 4:-4], self.cv2.TM_CCOEFF_NORMED)
         return float(m.max())
 
