@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.40"
+VERSION = "1.9.41"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1642,6 +1642,13 @@ def play_time(s):
     return f"{m // 60} h {m % 60} min" if m >= 60 else f"{m} min"
 
 
+def maps_pl(n):
+    """1 mapa, 2 mapy, 5 map, 22 mapy"""
+    if n == 1:
+        return "1 mapa"
+    return f"{n} mapy" if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14) else f"{n} map"
+
+
 def windows_pl(n):
     """1 okno, 2 okna, 5 okien, 22 okna"""
     if n == 1:
@@ -1678,6 +1685,8 @@ class Overlay:
         self.xp_bar = doswiadczenie.Bar()
         self.xp_card = doswiadczenie.Card()
         self.xp_was = None        # what the bar of experience says now
+        self.xp_boom, self.xp_frame = 0.0, None     # the flash after a map: which one was shown, and its picture now
+        self.area = None          # where the player is, from the log
         self.resting = False      # AFK, in a hideout or in a town: this is not the time of a map
         self.expo_job = None      # the Expedition counter disappears by itself
         self.days_job = None      # and the days
@@ -2100,6 +2109,10 @@ class Overlay:
             if r["took"]:
                 parts += [sep, ("thin", f"{lvl - 1} zajął", w.MUTED), ("big", play_time(r["took"]), w.CREAM)]
             return *head, parts, w.GREEN
+        if r["flash"]:                                             # a map has just ended
+            part, sec = r["flash"]
+            return *head, [pct, sep, ("big", f"+{decimal(part * 100)}%", w.GREEN), ("thin", "w", w.MUTED), ("big", play_time(max(60, sec)), w.CREAM)] \
+                + ([] if short else [("thin", "z tej mapy", w.MUTED)]), w.GREEN
         parts = [pct]
         if r["lost"] >= .005:
             parts += [("skull", w.RED), ("big", f"-{r['lost'] * 100:.0f}%", w.RED)]
@@ -2111,12 +2124,12 @@ class Overlay:
         if r["left"] is None:
             wait = "liczę tempo" + ("" if short else ", zagraj chwilę") if lvl else "naciśnij C" + ("" if short else ", odczytam poziom")
             return *head, parts + [sep, ("thin", wait, w.MUTED)], line if r["hurt"] else w.LINE
-        pace = doswiadczenie.million(r["pace"]) if r["pace"] else decimal(r["part"] * 100) + "%"
-        parts += [sep, ("big", pace, w.CREAM), ("thin", "/ h", w.MUTED), sep]
+        parts += [sep]
         if not short:
             parts += [("title", f"Lvl {lvl + 1}" if lvl else "Następny", w.GOLD), ("thin", "za", w.MUTED)]
         left = r["left"]
-        return *head, parts + [("big", play_time(left) if left < 100 * 3600 else "ponad 100 h", w.CREAM if r["hurt"] else w.GREEN)], line
+        return *head, parts + [("big", play_time(left) if left < 100 * 3600 else "ponad 100 h", w.CREAM if r["hurt"] else w.GREEN)] \
+            + ([sep, ("thin", "ok. " + maps_pl(r["maps"]), w.MUTED)] if r["maps"] and not short else []), line
 
     def draw_xp(self):
         """Just above the bar of experience of the game; never on it, because we read it."""
@@ -2130,12 +2143,25 @@ class Overlay:
             parts = self.xp_parts(short)
             if not parts:
                 return
-            im = wyglad.xp_label(*parts, k, 80 if short else 150)
+            im = wyglad.xp_label(*parts, k)
             if im.width <= room:
                 break
         mid = (g[0] + g[2]) / 2 - VX
-        x = min(mid - im.width / 2, mid + 235 * k - im.width)
-        self._put(im, x, g[3] - VY - 27 * k - im.height, "xp")
+        x, m = min(mid - im.width / 2, mid + 235 * k - im.width), 0
+        if self.xp.boom and self.xp.boom != self.xp_boom:     # a map has just ended: the flash starts
+            self.xp_boom = self.xp.boom
+            if time.time() - self.xp_boom < 3 and self.xp_frame is None:
+                self.xp_frame = 0
+                self.root.after(50, self._xp_flash)
+        if self.xp_frame is not None:
+            im, m = wyglad.burst(im, self.xp_frame, k)
+        self._put(im, x - m, g[3] - VY - 27 * k - im.height, "xp")
+
+    def _xp_flash(self):
+        self.xp_frame = self.xp_frame + 1 if self.xp_frame + 1 < wyglad.BURST else None
+        if self.xp_frame is not None:
+            self.root.after(50, self._xp_flash)
+        self.draw_xp()
 
     def _xp_card(self, sct, rect):
         """The player has opened the window of the character: its name and level are there."""
@@ -2171,7 +2197,7 @@ class Overlay:
                         shot = sct.grab(self.xp_bar.area(rect))
                         p = self.xp_bar.read(np.frombuffer(shot.rgb, np.uint8).reshape(shot.height, shot.width, 3))
                         missed = 0 if p is not None else missed + 1
-                        self.xp.step(now, dt, self.resting, p, events)
+                        self.xp.step(now, dt, self.resting, p, events, self.area)
                         self._xp_card(sct, rect)
                         mine = self.xp.me, tuple(self.xp.mine())
                         if mine != names:
@@ -2472,6 +2498,7 @@ class Overlay:
                 log.read()
                 if log.path:
                     self.money.gap(log.visits)
+                self.area = log.area
                 self.resting = log.afk or bool(log.area) and zarobek.resting(log.area)
                 self.money.tick(now, dt, log.idle(now), log.sale, log.deal, log.order)
                 if self.money_parts() != self.bar_was:

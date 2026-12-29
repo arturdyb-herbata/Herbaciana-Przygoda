@@ -4,6 +4,7 @@
 # cienką ciemną obwódkę: dzięki niej krawędzie wyglądają równo na każdym tle.
 
 import functools
+import math
 import os
 
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
@@ -232,41 +233,78 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
     return hard(im)
 
 
-def _fill(w, h, p, gain, lost, past=0):
-    """The bar of experience: gold, blue for the map before, green for this one, red for what a death took."""
-    im = Image.new("RGBA", (w * SS, h * SS))
-    r = h * SS / 2
-    ImageDraw.Draw(im).rounded_rectangle((0, 0, im.width - 1, im.height - 1), r, fill=(7, 11, 17, 255), outline=LINE + (255,), width=SS)
-    inside = Image.new("L", im.size)
-    ImageDraw.Draw(inside).rounded_rectangle((2 * SS, 2 * SS, im.width - 1 - 2 * SS, im.height - 1 - 2 * SS), r - 2 * SS, fill=255)
-    gain, past = (min(max(v, 3 / w), p) if v > 0 else 0 for v in (gain, past))        # never thinner than 3 pixels
-    past = min(past, p - gain)
-    for a, b, top, low in ((0, p - gain - past, (255, 222, 150), (214, 150, 66)),
-                           (p - gain - past, p - gain, (150, 214, 255), (62, 134, 204)), (p - gain, p, (150, 236, 166), (72, 170, 98)),
-                           (p, min(1, p + lost), (206, 78, 60), (140, 44, 34))):
-        if (b - a) * w >= .5:
-            m = Image.new("L", im.size)
-            ImageDraw.Draw(m).rectangle((a * im.width, 0, b * im.width, im.height), fill=255)
-            im.paste(shade(im.size, top, low), (0, 0), ImageChops.multiply(inside, m))
-    return im.resize((w, h), Image.LANCZOS)
+def _xp_ring(D, level, p, gain, lost, past, line):
+    """The level in a circle; around it the experience: gold, blue for the map before, green for this one, red for what
+    a death took."""
+    n, k = D * SS, D / 70
+    im = Image.new("RGBA", (n, n))
+    d = ImageDraw.Draw(im)
 
-
-def xp_label(level, p, gain, lost, past, parts, line, k=1.0, long=150):
-    """The level in a circle, the bar (long: its length) and the words, all in one label like the earnings."""
-    k = max(.72, k)
-    im = label([("gap", 34), ("gap", long)] + parts, line, k, h=42)
-    D, x, n = round(34 * k), round(10 * k), round(34 * k) * SS
-    c = Image.new("RGBA", (n, n))
-    d = ImageDraw.Draw(c)
-    for i, color in ((0, EDGE), (SS, GOLD_LINE), (3 * SS, INK2)):
-        d.ellipse((i, i, n - 1 - i, n - 1 - i), fill=color + (255,))
-    c = c.resize((D, D), Image.LANCZOS)
-    px = round((20 if len(level) < 3 else 15) * k)
-    write(c, D / 2 - width(level, "b", px) / 2, D / 2, level, "b", px, CREAM)
-    im.alpha_composite(c, (x, (im.height - D) // 2))
-    b = _fill(round(long * k), round(12 * k), p, gain, lost, past)
-    im.alpha_composite(b, (round(12 * k) + D + round(7 * k), (im.height - b.height) // 2))
+    def disc(i, color):
+        i = i * k * SS
+        d.ellipse((i, i, n - 1 - i, n - 1 - i), fill=tuple(color) + (255,))
+    disc(0, EDGE)
+    disc(1.3, line)
+    disc(3, (7, 11, 17))
+    gain, past = (min(max(v, .025), max(p, .025)) if v > 0 else 0 for v in (gain, past))        # thinner could not be seen
+    top = max(p, gain)
+    past = min(past, top - gain)
+    box = (4 * k * SS, 4 * k * SS, n - 1 - 4 * k * SS, n - 1 - 4 * k * SS)
+    for a, b, color in ((0, top - gain - past, (240, 192, 116)), (top - gain - past, top - gain, UP), (top - gain, top, (116, 216, 136)),
+                        (top, min(1, top + lost), (190, 66, 50))):
+        if b - a > .002:
+            d.pieslice(box, 360 * a - 90, 360 * b - 90, fill=color + (255,))
+    disc(11, EDGE)
+    disc(12, INK2)
+    im = im.resize((D, D), Image.LANCZOS)
+    px = round((27 if len(level) < 3 else 21) * k)
+    write(im, D / 2 - width(level, "b", px) / 2, D / 2, level, "b", px, CREAM)
     return im
+
+
+def xp_label(level, p, gain, lost, past, parts, line, k=1.0):
+    """The level in a ring that fills up with experience, and the words next to it."""
+    k = max(.72, k)
+    D, x = round(70 * k), round(6 * k)
+    im = label([("gap", 56)] + parts, line, k, h=42)
+    out = Image.new("RGBA", (im.width + x, D))
+    out.alpha_composite(im, (x, (D - im.height) // 2))
+    out.alpha_composite(_xp_ring(D, level, p, gain, lost, past, line), (0, 0))
+    return hard(out)
+
+
+BURST = 14                                 # pictures of the flash after a map
+
+
+def burst(im, f, k=1.0):
+    """The flash when a map ends, picture f of BURST: rays behind the ring and a light that runs over the label.
+    Returns (picture, margin): it grows by the margin at the top and on the sides, never at the bottom, where the bar
+    of the game is."""
+    k = max(.72, k)
+    M, D, t = round(38 * k), im.height, (f + .5) / BURST
+    out = Image.new("RGBA", ((im.width + 2 * M) * SS, (D + M) * SS))
+    d, c = ImageDraw.Draw(out), ((M + D / 2) * SS, (M + D / 2) * SS)
+    far = D / 2 + M * min(1, 1.9 * t)                      # the tips fly out, then the rays burn away from the inside
+    near = D / 2 - 3 * k + (M + 3 * k) * max(0, (t - .35) / .65)
+    for i in range(24):
+        a, long = math.radians(i * 15 + 7.5), 1 if i % 2 else .62
+        tip, root = D / 2 + (far - D / 2) * long, min(near, D / 2 + (far - D / 2) * long)
+        if tip - root < 1.5:
+            continue
+        s, w = SS, math.radians(5.5 * (1 - .4 * t))
+        d.polygon([(c[0] + root * s * math.cos(a - w), c[1] + root * s * math.sin(a - w)), (c[0] + tip * s * math.cos(a), c[1] + tip * s * math.sin(a)),
+                   (c[0] + root * s * math.cos(a + w), c[1] + root * s * math.sin(a + w))], fill=(GOLD if i % 2 else GOOD) + (255,))
+    out = hard(out.resize((im.width + 2 * M, D + M), Image.LANCZOS))
+    lit = Image.new("L", im.size)                          # the light, only where the label is
+    x, w = im.width * (1.5 * t - .15), 26 * k
+    e = ImageDraw.Draw(lit)
+    for q, v in ((1, 40), (.6, 80), (.25, 130)):
+        e.polygon([(x - w * q + 14 * k, 0), (x + w * q + 14 * k, 0), (x + w * q - 14 * k, D), (x - w * q - 14 * k, D)], fill=v)
+    lit = lit.filter(ImageFilter.GaussianBlur(5 * k))
+    top = im.copy()
+    top.paste((255, 250, 226, 255), (0, 0), ImageChops.multiply(lit, im.getchannel("A")))
+    out.alpha_composite(top, (M, M))
+    return out, M
 
 
 def ring(w, h, color, thick, radius):

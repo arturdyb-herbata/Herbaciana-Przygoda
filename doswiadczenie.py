@@ -1,15 +1,19 @@
 # Herbaciana Przygoda: pasek doświadczenia.
 # Procent czytamy z paska na dole ekranu, poziom z dziennika gry (Client.txt). Z dziennika bierzemy tu tylko
 # wiersze o awansie, śmierci i o tym, że ktoś dołączył do obszaru (po tym poznajemy, które postacie są cudze).
+# Nazwę obszaru podaje licznik zarobku: z niej wiemy, kiedy kończy się mapa.
 
 import difflib
 import json
+import math
 import os
 import re
 import threading
 import time
 
 import numpy as np
+
+from zarobek import resting
 
 # all the experience needed for a level: TOTAL[94] is what a character has at the start of level 94
 TOTAL = [0, 0, 525, 1760, 3781, 7184, 12186, 19324, 29377, 43181, 61693, 85990, 117506, 157384, 207736, 269997, 346462,
@@ -28,6 +32,8 @@ STILL = 150             # seconds without any experience after which the time st
 FRESH = 600             # and after which the pace is counted from the beginning
 PAUSE = 60              # seconds without experience that end the green part: the next one is another map
 FLASH, HURT = 10, 30    # seconds: "Nowy poziom!", the red frame after a death
+MAPS, FEW = 10, 3       # the average map: from so many last ones, and shown when there are at least so many
+BOOM = 7                # seconds of the words about the map that has just ended
 
 
 def need(level):
@@ -304,6 +310,7 @@ class Xp:
             if time.time() - d["alive"] < BREAK and d.get("ver") == 2:
                 self.alive, self.played, self.gains = d["alive"], d["played"], [tuple(g) for g in d["gains"]]
                 self.begin, self.top, self.prev, self.run = d["begin"], d["top"], d.get("prev"), d.get("run", 0.0)
+                self.maps, self.map = d.get("maps") or [], d.get("map")
         except Exception:
             pass
         self.saved, self.started = 0.0, False
@@ -316,11 +323,15 @@ class Xp:
         self.shown, self.seen = None, 0.0        # last look and its time
         self.pend, self.died, self.maybe = None, 0.0, []
         self.flash, self.took, self.hurt, self.odd = 0.0, None, 0.0, None
+        self.area, self.map, self.maps = None, None, []    # the map now, and the ones before: [part of a level, experience, seconds]
+        self.renew = False                       # a new map: its first gain starts the green part
+        self.done, self.boom = None, 0.0         # the map that has just ended: (part, seconds), and since when we say it
 
     def save(self):
         with self.lock:
             d = {"ver": 2, "me": self.me, "chars": self.chars, "alive": self.alive, "played": self.played, "gains": self.gains[-400:],
-                 "begin": self.begin, "top": self.top, "prev": self.prev, "run": self.run}
+                 "begin": self.begin, "top": self.top, "prev": self.prev, "run": self.run,
+                 "maps": self.maps, "map": self.map}
         try:
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False)
@@ -393,6 +404,7 @@ class Xp:
             self.me, c["at"] = who, time.time()
             n = need(c["lvl"]) or 0                        # what was gained before the level was known counts too
             self.gains = [(t, part, part * n) for t, part, _ in self.gains]
+            self.maps = [[part, part * n, sec] for part, _, sec in self.maps]
             return True
 
     def rename(self, name):
@@ -419,16 +431,50 @@ class Xp:
 
     def fresh(self):
         """Is the gain that comes now the first one after a break? Then the green part starts here."""
-        if self.fed is not None and self.alive - self.fed > self.pause():
+        if self.renew if self.map and self.map["open"] else self.fed is not None and self.alive - self.fed > self.pause():
+            self.renew = False
             self.prev, self.begin, self.run = self.begin, self.ref, 0.0
 
     def gain(self, part, xp):
         self.gains.append((self.played, part, xp or 0))
         self.still, self.fed = 0.0, self.alive
+        if self.map and self.map["open"]:
+            self.map["part"] += part
+            self.map["xp"] += xp or 0
         while self.gains and self.gains[0][0] < self.played - WINDOW:
             self.gains.pop(0)
 
-    def step(self, now, dt, rest, p, events=()):
+    def where(self, area):
+        """The log says which area this is. A map lasts until a hideout, a town or the temple; what is inside it (an abyss)
+        belongs to it, and coming back to the same map goes on with it."""
+        if not area or area == self.area:
+            return
+        first, self.area, m = self.area is None, area, self.map
+        if area.startswith("Map"):
+            if m and m["name"] == area:
+                if m["counted"] and self.maps:
+                    self.maps.pop()
+                m["open"], m["counted"] = True, False
+                return
+            self.leave()
+            self.renew = not first
+            self.map = {"name": area, "open": True, "counted": False, "whole": not first, "part": 0.0, "xp": 0, "sec": 0.0}
+        elif resting(area) or area.startswith("Incursion"):
+            self.leave()
+
+    def leave(self):
+        m = self.map
+        if not m or not m["open"]:
+            return
+        m["open"] = False
+        if m["part"] <= 0:
+            return
+        self.done, self.boom = (m["part"], m["sec"]), None         # said as soon as the bar is on the screen again
+        if m["whole"]:                                             # one seen only from its middle would spoil the average
+            self.maps = self.maps[1 - MAPS:] + [[m["part"], m["xp"], m["sec"]]]
+            m["counted"] = True
+
+    def step(self, now, dt, rest, p, events=(), area=None):
         """Once a second or so. rest: in a hideout, a town or AFK. p: the bar, or None when it can not be seen."""
         with self.lock:
             if self.alive and now - self.alive > BREAK:
@@ -451,9 +497,12 @@ class Xp:
                     else:
                         self.died, c["at"] = now, now
             self.maybe = [m for m in self.maybe if now - m[0] < 30]
+            self.where(area)
             if p is None:
                 return
             self.seen = self.alive = now
+            if self.boom is None:
+                self.boom = now
             if self.fed is None:
                 self.fed = now
             elif now - self.fed > FRESH and self.gains:        # long without a map: the old pace says nothing now
@@ -461,6 +510,8 @@ class Xp:
             self.still = 0.0 if rest else self.still + dt
             if not rest and self.still <= STILL:
                 self.played += dt
+                if self.map and self.map["open"]:
+                    self.map["sec"] += dt
                 c = self.chars.get(self.me)
                 if c and c["took"] is not None:
                     c["took"] += dt
@@ -548,8 +599,15 @@ class Xp:
                     left = n * (1 - self.ref) / pace * 3600
                 elif not lvl and part:
                     left = (1 - self.ref) / part * 3600
-            over = self.fed is not None and now - self.fed > self.pause()
+            maps = None
+            if len(self.maps) >= FEW and lvl != 100:
+                one = sum(g[1] for g in self.maps) / len(self.maps)
+                if n and one:
+                    maps = math.ceil(n * (1 - self.ref) / one)
+                elif not lvl:
+                    maps = math.ceil((1 - self.ref) * len(self.maps) / sum(g[0] for g in self.maps))
+            over = not (self.map and self.map["open"]) and self.fed is not None and now - self.fed > self.pause()
             new, old = max(0.0, self.ref - self.begin), max(0.0, self.begin - self.prev)
             return {"lvl": lvl, "p": self.ref, "gain": 0.0 if over else new, "past": new if over else old, "run": self.run, "over": over, "lost": max(0.0, self.top - self.ref),
                     "pace": pace if n else None, "part": part, "left": left, "need": n, "took": self.took,
-                    "up": now - self.flash < FLASH, "hurt": now - self.hurt < HURT}
+                    "maps": maps, "flash": self.done if self.boom and now - self.boom < BOOM else None, "up": now - self.flash < FLASH, "hurt": now - self.hurt < HURT}
