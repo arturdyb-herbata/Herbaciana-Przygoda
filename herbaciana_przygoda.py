@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.46"
+VERSION = "1.9.47"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -554,6 +554,22 @@ def bar_boxes(img):
         mid = sorted(q[2] for q in out)[len(out) // 2]
         out = [(q[0], q[1], mid, q[3]) for q in out if abs(q[2] - mid) < 40 * k]
     return out
+
+
+def bars_moved(old, new, k):
+    """How far the reward window went between two pictures: (dx, dy) of its bars, or None when they cannot be
+    compared. A bar may be missing (a description lies over it): the shift that fits the most bars counts."""
+    best = None
+    for a in old:
+        for b in new:
+            dy = b[1] - a[1]
+            pairs = [(p, q) for p in old for q in new if abs(q[1] - p[1] - dy) <= 3 * k and abs(q[3] - p[3] - dy) <= 5 * k]
+            if best is None or (len(pairs), -abs(dy)) > best[0]:
+                best = (len(pairs), -abs(dy)), pairs
+    if best is None or len(best[1]) < max(2, .6 * min(len(old), len(new))):
+        return None
+    mid = lambda v: sorted(v)[len(v) // 2]
+    return mid([q[2] - p[2] for p, q in best[1]]), mid([q[1] - p[1] for p, q in best[1]])
 
 
 def bar_text(img, box):
@@ -1821,6 +1837,14 @@ class Overlay:
             old, new = payload
             if self.visible and self.last_rows is old:
                 self._draw(new)
+        elif kind == "moved":                      # the reward window went somewhere else: the prices go with it
+            if self.visible and self.last_rows:
+                dx, dy = payload
+                for r in self.last_rows:
+                    r["x"], r["y"] = r["x"] + dx, r["y"] + dy
+                    if r.get("runes"):
+                        r["runes"] = [(n, x + dx, y + dy, q) for n, x, y, q in r["runes"]]
+                self._draw(self.last_rows)
         elif kind == "settings":
             self.settings_menu(payload)
         elif kind == "runemenu":
@@ -2786,6 +2810,7 @@ class Overlay:
         shown_bars = 0
         last_fail = looked = 0.0
         there, turn = False, 0
+        at = []                                              # where the bars were when the prices were put there
         while True:
             time.sleep(CHECK_EVERY_SEC)
             try:
@@ -2812,10 +2837,23 @@ class Overlay:
                     if bars < max(3, shown_bars * 0.5):      # window closed
                         shown_bars = 0
                         self.q.put(("hide", None))
+                    elif at:
+                        k, now_at = img.height / 1252, bar_boxes(img)
+                        gone = bars_moved(at, now_at, k)
+                        if gone and max(map(abs, gone)) > 1.5 * k:
+                            at = now_at
+                            self.q.put(("moved", gone))
                     continue
                 if self.visible or bars < 6 or time.time() - last_fail < 2.0:
                     continue
                 self.prices.ensure_fresh()
+                at = bar_boxes(img)
+                for _ in range(6):                           # the window may still be sliding in: read it when it stands
+                    time.sleep(.08)
+                    img, ox, oy = capture_primary()
+                    was, at = at, bar_boxes(img)
+                    if at == was:
+                        break
                 lines, rows = read_rewards(img, ox, oy, self.prices)
                 try:   # last OCR result, handy when something is not priced
                     with open(os.path.join(HERE, "ostatni_odczyt.txt"), "w", encoding="utf-8") as f:
