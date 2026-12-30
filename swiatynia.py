@@ -802,6 +802,7 @@ class Plan:
     def __init__(self, title, steps, more, side, board, left, goal, done, note):
         self.title, self.steps, self.more, self.side, self.board, self.left = title, steps, more, side, board, left
         self.goal, self.done, self.note = goal, done, note
+        self.near = set()                  # side cards after which a single card may join the key
         self.cut = self.keep = None        # Sacrifice Room: (card, cell to destroy), or the card to leave alone
         self.use = []                      # medallions for a room that already lies: [(card number, cell, why)]
         self.burn = []                     # weak medallions to use now, so that new ones fit: [(card number, cell)]
@@ -939,12 +940,20 @@ def _plan_for(b, hold=None):
     used |= {c for c, _ in side}
     if later is not None and not cost:
         n = Need(opened(end, closed), later, True, True).all
+        title = "Droga do Atziri gotowa"
         if 0 < n < FAR:
             note += f" Zabraknie do niego {cells_pl(n)}."
     p = Plan(title, steps, more, side, end, [i for i in range(len(cards)) if i not in used], goal, cost == 0, note)
     p.main, p.roll, p.crowd, p.woods, p.path, p.trees, p.join = main, roll, crowd, woods, path, trees, join
     # with these cards the key would be used up for nothing: say it loudly
     p.wait = key is not None and cost > 0 and key not in reach(end)
+    if later is not None and not cost and side:
+        q = main
+        for c, i in side:
+            z = put(q, i, *cards[c])
+            if cards[c][0] in ROOMS and _luck(opened(z, closed, later), later, True) > _luck(opened(q, closed, later), later, True):
+                p.near.add(i)
+            q = z
     p.use = special(b, end, p)
     if roll is None:
         p.burn, p.board = spare(b, end, steps, want, p.done, later, closed, p.use)
@@ -978,6 +987,12 @@ def short(b, cards, steps, end, want):
     return steps, end
 
 
+def raised(b):
+    """Surgeons that already have the arrow: a room takes it once (it does not stack). A Synthflesh Lab beside gives one
+    level, so every level above that comes from the medallion."""
+    return {i for i in range(N) if b.r[i] == "F" and b.level.get(i, 1) > 1 + any(j >= 0 and b.r[j] == "Y" for j in NB[i])}
+
+
 def special(b, end, p):
     """Estazunti: on the Architect before the fight. The padlock: see padlocks()."""
     out, n = [], len(b.cards)
@@ -998,14 +1013,16 @@ def special(b, end, p):
         out.append((star, p.goal[1], "na pole Architekta, przed walką"))
     # Lordzik: a Flesh Surgeon has level II next to a Synthflesh Lab; the arrow makes it III, and then a limb can be
     # exchanged there for one with a bonus (it is lost at death)
-    arrow, R = find("M2"), reach(end)
+    arrow, R, had = find("M2"), reach(end), raised(b)
     if arrow is not None and not b.active:
-        t = max((i for i in R if b.r[i] == "F" and b.level.get(i) == 2), key=lambda i: uv(i)[0], default=None)
+        t = max((i for i in R if b.r[i] == "F" and b.level.get(i) == 2 and i not in had | b.locks), key=lambda i: uv(i)[0], default=None)
         if t is not None:
             out.append((arrow, t, "na 3 poziom: kończyna z premią"))
     if not b.active and any(b.r[i] == "F" and b.level.get(i, 1) >= 3 for i in R):
-        p.note = f"{p.note or ''} Surgeon ma 3 poziom: w środku wymienisz kończynę na lepszą (przepada po śmierci).".strip()
-    out += padlocks(b, end, p, {i for _, i, _ in out})
+        p.note = f"{p.note or ''}\nSurgeon ma 3 poziom: w środku wymienisz kończynę na lepszą (przepada po śmierci).".strip()
+    elif not b.active and any(i in had for i in R):
+        p.note = f"{p.note or ''}\nSurgeon ma już strzałkę: 3 poziom da mu Synthflesh Lab obok.".strip()
+    out += padlocks(b, end, p, {i for _, i, _ in out} | had)
     return out
 
 
@@ -1150,11 +1167,12 @@ def spare(b, end, steps, want, done, later, closed, use):
     kinds = [m[0] for m in b.medals]
     taken = {c - n for c, _, _ in use}
     arrow = next((j for j, m in enumerate(kinds) if m == "M2" and j not in taken), None)
-    waits = any(c[0] == "F" for c in b.cards) or any(b.r[i] == "F" and b.level.get(i, 1) < 3 for i in range(N))
+    had = raised(b)
+    waits = any(c[0] == "F" for c in b.cards) or any(b.r[i] == "F" and b.level.get(i, 1) < 3 and i not in had for i in range(N))
     if arrow is not None and (not waits or kinds.count("M2") - len(taken) > 1):       # one level more does not help the road: this one goes first
         R, busy = reach(end), {i for _, i, _ in use}
-        t = next((i for kind in ("V", "T", "B", "A", "C", "Y", "G", "L", "S", "F", "W") for i in sorted(R)
-                  if end.r[i] == kind and b.r[i] and i not in busy and i not in b.locks), None)
+        t = next((i for top in (False, True) for kind in ("T", "B", "A", "C", "Y", "G", "L", "S", "F", "W") for i in sorted(R)
+                  if end.r[i] == kind and b.r[i] and (b.level.get(i, 1) > 2) == top and i not in busy | b.locks | had), None)
         if t is not None:
             use.append((n + arrow, t, "na ten pokój, zwolni miejsce"))
             left -= 1
@@ -1227,9 +1245,11 @@ def plan(b):
     return best[1] or p
 
 
-def opened(b, closed):
-    """The board without the marks that keep us away from the key."""
+def opened(b, closed, key=None):
+    """The board without the marks that keep us away from the key (and with the key itself, when it is given)."""
     q = b.copy()
+    if key is not None:
+        q.r[key] = "K"
     for i in closed:
         if q.r[i] == "O":
             q.r[i] = ""
@@ -1385,6 +1405,8 @@ def aside(b, cards, used, key, boss, done=False, later=None, closed=()):
                 q2 = opened(q, closed)
                 if kind in ROOMS and cover(b, R, t, later, closed):
                     good += 4
+                elif kind in ROOMS and _luck(opened(q, closed, later), later, True) > _luck(opened(b, closed, later), later, True):
+                    good += 3              # the next card may already join the key: the user's board of 30 Dec, 13:22
                 elif Need(q2, later, True, True).all > Need(opened(b, closed), later, True, True).all:
                     continue               # it would stand in the way to the key
             elif shields(b, R, t, goal) and not done:
@@ -1413,6 +1435,8 @@ def steps_of(b, p):
                     what = "wejście do Atziri"
                 elif i in NB[p.goal[1]] and p.goal[1] in reach(p.main):
                     what = "dojście do klucza" if p.goal[0] == "K" else "dojście do Architekta"
+            if group is p.side and i in p.near:
+                what = "w stronę klucza, bez łączenia"
             if p.cut and i == p.cut[1]:
                 what = "w to samo miejsce"
             out.append((c, i, what, main, False))
