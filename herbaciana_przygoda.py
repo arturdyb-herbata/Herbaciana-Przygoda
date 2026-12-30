@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.41"
+VERSION = "1.9.42"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -2124,12 +2124,14 @@ class Overlay:
         if r["left"] is None:
             wait = "liczę tempo" + ("" if short else ", zagraj chwilę") if lvl else "naciśnij C" + ("" if short else ", odczytam poziom")
             return *head, parts + [sep, ("thin", wait, w.MUTED)], line if r["hurt"] else w.LINE
-        parts += [sep]
+        # the pace on the maps now; a dash after a break, until there is a minute of play to count from
+        pace = doswiadczenie.million(r["now"]) if r["now"] else decimal(r["now_part"] * 100) + "%" if r["now_part"] else None
+        parts += [sep, ("big", pace, w.CREAM) if pace else ("thin", "—", w.MUTED), ("thin", "/ h", w.MUTED), sep]
         if not short:
             parts += [("title", f"Lvl {lvl + 1}" if lvl else "Następny", w.GOLD), ("thin", "za", w.MUTED)]
         left = r["left"]
         return *head, parts + [("big", play_time(left) if left < 100 * 3600 else "ponad 100 h", w.CREAM if r["hurt"] else w.GREEN)] \
-            + ([sep, ("thin", "ok. " + maps_pl(r["maps"]), w.MUTED)] if r["maps"] and not short else []), line
+            + ([sep, ("thin", ("" if r["lost"] >= .005 else "ok. ") + maps_pl(r["maps"]), w.MUTED)] if r["maps"] and not short else []), line
 
     def draw_xp(self):
         """Just above the bar of experience of the game; never on it, because we read it."""

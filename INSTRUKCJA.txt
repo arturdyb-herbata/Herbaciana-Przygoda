@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.41, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.42, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -85,13 +85,15 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
 PASEK DOŚWIADCZENIA
 -------------------
 - Włączasz go w ustawieniach (SHIFT+F8 -> "Pasek doświadczenia"). Stoi tuż nad paskiem doświadczenia gry:
-  poziom w pierścieniu, który się zapełnia, procent, za ile następny poziom i ile map jeszcze do niego zostało.
+  poziom w pierścieniu, który się zapełnia, procent, tempo na godzinę, za ile następny poziom i ile map jeszcze do niego zostało.
+- Tempo (np. 40M / h) jest bieżące: liczy się z ostatnich 5 minut na mapach, bez kryjówki i bez stania w miejscu.
+  Po 3 minutach bez doświadczenia, także w kryjówce i na AFK, liczy się od nowa. Do tego czasu widać kreskę, nowe tempo pokaże się po minucie gry.
 - Liczbę map liczy ze średniej z ostatnich 10 map, a pokazuje po 3. Powrót na tę samą mapę to dalej jedna mapa, Temple się nie liczy.
 - Gdy wyjdziesz z mapy, pierścień rozbłyśnie i na kilka sekund zobaczysz, ile dała, np. "+1,8% w 4 min".
 - Zielony kawałek i liczba, np. +1,5% = zdobyte na tej mapie. Po wyjściu z niej, minutę bez doświadczenia, robi się niebieski (poprzednia mapa),
   a następny zielony zaczyna się od nowa. Czaszka i czerwony kawałek = tyle zabrała śmierć; maleją, gdy odrabiasz.
-- Tempo liczy z ostatnich 20 minut na mapach, a pokazuje po 2 minutach. Kryjówka, miasto i AFK się nie liczą.
-  Po 10 minutach bez doświadczenia zaczyna liczyć od nowa. Czas do następnego poziomu to też czas na mapach.
+- Czas do następnego poziomu to czas na mapach. Liczy go z ostatnich 20 minut na mapach (żeby nie skakał), a pokazuje po 2 minutach.
+  Kryjówka, miasto, AFK i stanie w miejscu się nie liczą. Po 10 minutach bez doświadczenia zaczyna od nowa.
 - Procent odczytuje z ekranu, a poziom z dziennika gry (logs/Client.txt): bierze z niego tylko wiersze
   o awansie, śmierci, nazwę obszaru i to, że ktoś do niego dołączył. Niczego nie wysyła.
 - Gdy nie zna poziomu ("?"), otwórz na 3 sekundy okno postaci (klawisz C). Program odczyta z niego nick i poziom,

@@ -28,10 +28,12 @@ TOTAL = [0, 0, 525, 1760, 3781, 7184, 12186, 19324, 29377, 43181, 61693, 85990, 
 BREAK = 3600            # seconds without the game after which a new session starts
 WINDOW = 1200           # the pace: the last 20 minutes on maps (no hideout, no town, no AFK)
 WARM = 120              # and at least that much of it
-STILL = 150             # seconds without any experience after which the time stops: he stands
+STILL = 150             # seconds without any experience that mean he stands: they are taken back (less when the pace is known)
 FRESH = 600             # and after which the pace is counted from the beginning
 PAUSE = 60              # seconds without experience that end the green part: the next one is another map
 FLASH, HURT = 10, 30    # seconds: "Nowy poziom!", the red frame after a death
+NOW, SOON = 300, 60     # the pace now: the last 5 minutes on maps, shown after a minute
+QUIET = 180             # seconds without experience, also in a hideout, after which the pace now starts again
 MAPS, FEW = 10, 3       # the average map: from so many last ones, and shown when there are at least so many
 BOOM = 7                # seconds of the words about the map that has just ended
 
@@ -310,12 +312,13 @@ class Xp:
             if time.time() - d["alive"] < BREAK and d.get("ver") == 2:
                 self.alive, self.played, self.gains = d["alive"], d["played"], [tuple(g) for g in d["gains"]]
                 self.begin, self.top, self.prev, self.run = d["begin"], d["top"], d.get("prev"), d.get("run", 0.0)
-                self.maps, self.map = d.get("maps") or [], d.get("map")
+                self.maps, self.map, self.mark = d.get("maps") or [], d.get("map"), d.get("mark", 0.0)
         except Exception:
             pass
         self.saved, self.started = 0.0, False
 
     def new(self):
+        self.idle, self.mark = 0.0, 0.0          # counted seconds since the last gain; where the pace now begins
         self.played, self.gains = 0.0, []        # seconds of play; [(when, part of a level, experience)]
         self.begin = self.top = self.ref = None  # the bar when this map began, the highest before a death, now
         self.prev, self.run = None, 0.0          # where the map before began; what this one gave so far (part of a level)
@@ -331,7 +334,7 @@ class Xp:
         with self.lock:
             d = {"ver": 2, "me": self.me, "chars": self.chars, "alive": self.alive, "played": self.played, "gains": self.gains[-400:],
                  "begin": self.begin, "top": self.top, "prev": self.prev, "run": self.run,
-                 "maps": self.maps, "map": self.map}
+                 "maps": self.maps, "map": self.map, "mark": self.mark}
         try:
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False)
@@ -429,6 +432,19 @@ class Xp:
         pace = sum(g[1] for g in self.gains) / span if span >= WARM else 0
         return min(240, max(PAUSE, 2.5 * .001 / pace)) if pace > 0 else PAUSE
 
+    def stands(self):
+        """Seconds without experience after which he only stands on the map."""
+        return self.pause() if self.gains and self.played >= WARM else STILL
+
+    def live(self):
+        """The pace now: (part of a level, experience) an hour, or None. The first gain after a break only starts the clock."""
+        since = max(self.mark, self.played - max(NOW, 5 * self.pause()))
+        span = self.played - since
+        if span < SOON:
+            return None
+        got = [g for g in self.gains if g[0] > since]
+        return (sum(g[1] for g in got) / span * 3600, sum(g[2] for g in got) / span * 3600) if got else None
+
     def fresh(self):
         """Is the gain that comes now the first one after a break? Then the green part starts here."""
         if self.renew if self.map and self.map["open"] else self.fed is not None and self.alive - self.fed > self.pause():
@@ -437,7 +453,7 @@ class Xp:
 
     def gain(self, part, xp):
         self.gains.append((self.played, part, xp or 0))
-        self.still, self.fed = 0.0, self.alive
+        self.still, self.idle, self.fed = 0.0, 0.0, self.alive
         if self.map and self.map["open"]:
             self.map["part"] += part
             self.map["xp"] += xp or 0
@@ -506,12 +522,18 @@ class Xp:
             if self.fed is None:
                 self.fed = now
             elif now - self.fed > FRESH and self.gains:        # long without a map: the old pace says nothing now
-                self.gains, self.played = [], 0.0
+                self.gains, self.played, self.idle, self.mark = [], 0.0, 0.0, 0.0
+            if now - self.fed > max(QUIET, 1.5 * self.pause()):
+                self.mark = self.played
             self.still = 0.0 if rest else self.still + dt
-            if not rest and self.still <= STILL:
+            on = self.map if self.map and self.map["open"] else {"sec": 0.0}
+            if not rest and self.still > self.stands() and self.idle:      # he stood: these seconds do not count
+                self.played, on["sec"], self.idle = self.played - self.idle, max(0.0, on["sec"] - self.idle), 0.0
+                self.mark = min(self.mark, self.played)
+            elif not rest and self.still <= self.stands():
                 self.played += dt
-                if self.map and self.map["open"]:
-                    self.map["sec"] += dt
+                self.idle += dt
+                on["sec"] += dt
                 c = self.chars.get(self.me)
                 if c and c["took"] is not None:
                     c["took"] += dt
@@ -599,7 +621,7 @@ class Xp:
                     left = n * (1 - self.ref) / pace * 3600
                 elif not lvl and part:
                     left = (1 - self.ref) / part * 3600
-            maps = None
+            maps, live = None, self.live()
             if len(self.maps) >= FEW and lvl != 100:
                 one = sum(g[1] for g in self.maps) / len(self.maps)
                 if n and one:
@@ -608,6 +630,6 @@ class Xp:
                     maps = math.ceil((1 - self.ref) * len(self.maps) / sum(g[0] for g in self.maps))
             over = not (self.map and self.map["open"]) and self.fed is not None and now - self.fed > self.pause()
             new, old = max(0.0, self.ref - self.begin), max(0.0, self.begin - self.prev)
-            return {"lvl": lvl, "p": self.ref, "gain": 0.0 if over else new, "past": new if over else old, "run": self.run, "over": over, "lost": max(0.0, self.top - self.ref),
+            return {"now": live and (live[1] if n else None), "now_part": live and live[0], "lvl": lvl, "p": self.ref, "gain": 0.0 if over else new, "past": new if over else old, "run": self.run, "over": over, "lost": max(0.0, self.top - self.ref),
                     "pace": pace if n else None, "part": part, "left": left, "need": n, "took": self.took,
                     "maps": maps, "flash": self.done if self.boom and now - self.boom < BOOM else None, "up": now - self.flash < FLASH, "hurt": now - self.hurt < HURT}
