@@ -59,6 +59,7 @@ class Bar:
 
     def __init__(self):
         self.step, self.mid, self.width = None, None, 0
+        self.pad = False                         # the wide bar of the controller layout
 
     def area(self, rect):
         k = (rect[3] - rect[1]) / 1440
@@ -71,12 +72,45 @@ class Bar:
         off = light[np.round(mid + (np.arange(-9, 9) + .5) * step).astype(int)]
         return on.mean() - off.mean(), (on > off.mean() + 3).mean()
 
+    def read_pad(self, a):
+        """Played with a controller: 11 marks, 12 equal parts, and the bar is wider."""
+        n, best = np.arange(-5, 6), None
+        for dy in (0, -1, 1, -2, 2):
+            light = a[13 + dy:17 + dy].mean((0, 2))
+            for step in np.arange(75.5, 77.3, .25):
+                for mid in range(self.HALF - 3, self.HALF + 9):
+                    x = mid + n * step
+                    on = np.max([light[np.round(x + d).astype(int)] for d in (-2, 0, 2)], 0)
+                    off = light[np.round(mid + (np.arange(-6, 6) + .5) * step).astype(int)]
+                    s = on.mean() - off.mean(), (on > off.mean() + 3).mean()
+                    if best is None or s > best[0]:
+                        best = s, step, mid, dy
+        (score, share), step, mid, dy = best
+        if score < 14 or share < .9:
+            return None
+        x0, x1 = round(mid - 6 * step), round(mid + 6 * step)
+        row = a[20 + dy:24 + dy, x0:x1 + 1].mean(0)
+        lit = (row[:, 0] - row[:, 2] > 32) & (row[:, 0] > 95) & (row[:, 0] > row[:, 1])
+        end = 0
+        for x in np.flatnonzero(lit):
+            if x - end > 14:
+                break
+            end = x + 1
+        if end > 12 and lit[:end].mean() < .75 or end < len(row) - 5 and (row[end + 3:].max(1) < 110).mean() < .75:
+            return None                          # something lies over it
+        p = end / len(row)
+        return 1.0 if p > .995 else float(p)
+
     def read(self, img):
         """img: RGB strip from area(). 0.0 - 1.0, or None when the bar is not on the screen."""
         import cv2
         if img.shape[1] != self.width:
             self.step, self.mid, self.width = None, None, img.shape[1]
         a = cv2.resize(img, (2 * self.HALF, self.HEIGHT), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+        p = self.read_pad(a)
+        self.pad = p is not None
+        if self.pad:
+            return p
         best = None
         for dy in (0, -1, 1, -2, 2):             # a window with a frame, a screen of another height
             light = a[13 + dy:17 + dy].mean((0, 2))

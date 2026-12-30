@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.43"
+VERSION = "1.9.44"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -2151,7 +2151,9 @@ class Overlay:
             if im.width <= room:
                 break
         mid = (g[0] + g[2]) / 2 - VX
-        x, m = min(mid - im.width / 2, mid + 235 * k - im.width), 0
+        x, m = mid - im.width / 2, 0
+        if not self.xp_bar.pad:
+            x = min(x, mid + 235 * k - im.width)
         if self.xp.boom and self.xp.boom != self.xp_boom:     # a map has just ended: the flash starts
             self.xp_boom = self.xp.boom
             if time.time() - self.xp_boom < 3 and self.xp_frame is None:
@@ -2159,7 +2161,8 @@ class Overlay:
                 self.root.after(50, self._xp_flash)
         if self.xp_frame is not None:
             im, m = wyglad.burst(im, self.xp_frame, k)
-        self._put(im, x - m, g[3] - VY - 27 * k - im.height, "xp")
+        # with a controller the buttons of the skills are there: the label goes above the whole panel
+        self._put(im, x - m, g[3] - VY - (200 if self.xp_bar.pad else 27) * k - im.height, "xp")
 
     def _xp_flash(self):
         self.xp_frame = self.xp_frame + 1 if self.xp_frame + 1 < wyglad.BURST else None
@@ -2208,8 +2211,8 @@ class Overlay:
                             names = mine
                             self.q.put(("update", None))       # the menu of the icon lists them
                     says = SET["xp"] and self.xp_parts(SET["bar_short"])
-                    if says != self.xp_was:
-                        self.xp_was = says
+                    if (says, self.xp_bar.pad) != self.xp_was:
+                        self.xp_was = says, self.xp_bar.pad
                         self.q.put(("xp", None))
                 except Exception as e:
                     print("Doświadczenie:", repr(e))
@@ -2381,9 +2384,11 @@ class Overlay:
         if not info or not rate:
             return
         w = wyglad
-        rect, tab, items = info
+        rect, tab, items, *pad = info                             # pad: the panel of the controller layout
         s = (rect[3] - rect[1]) / 1440
         ox, oy = rect[0] - VX, rect[1] - VY
+        if pad:
+            ox, oy = ox + pad[0][0] * s, oy + pad[0][1] * s
         total, unknown = 0.0, 0
         low = 0 if items[0][2] in skrzynia.LAYOUTS[tab] else skrzynia.FOLDER     # a tab in a folder
         for name, count, (_, x, y, _, h) in items:
@@ -2431,7 +2436,7 @@ class Overlay:
         import mss
         st = skrzynia.Stash(os.path.join(HERE, "ikony"), UA)
         shop = skrzynia.Earnings(st.counts, st.icons)
-        rect, rect_t, shown, asked = None, 0.0, None, 0.0
+        rect, rect_t, shown, asked, at = None, 0.0, None, 0.0, (0, 0)
         with (getattr(mss, "MSS", None) or mss.mss)() as sct:
             while True:
                 time.sleep(STASH_POLL_SEC)
@@ -2445,15 +2450,21 @@ class Overlay:
                             st.icons.load(self.prices.pics)       # only what is not on disk yet
                         k = (rect[3] - rect[1]) / 1440
                         if st.last is None:                    # closed: look only at a piece of its title
-                            x, y, w, h = skrzynia.PLATE
-                            shot = sct.grab({"left": rect[0] + round(x * k), "top": rect[1] + round(y * k),
-                                             "width": round(w * k), "height": round(h * k)})
-                            if not skrzynia.is_open(np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3]):
+                            at = None
+                            for box, test in ((skrzynia.PLATE, skrzynia.is_open), (skrzynia.PAD_CLASP, skrzynia.is_open_pad)):
+                                x, y, w, h = box
+                                shot = sct.grab({"left": rect[0] + round(x * k), "top": rect[1] + round(y * k),
+                                                 "width": round(w * k), "height": round(h * k)})
+                                there = test(np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3])
+                                if there:
+                                    at = (0, 0) if there is True else (round(x * k) / k + there[0], round(y * k) / k + there[1])
+                                    break
+                            if at is None:
                                 if shown is not None:
                                     shown = None
                                     self.q.put(("stash", None))
                                 continue
-                        shot = sct.grab({"left": rect[0], "top": rect[1],
+                        shot = sct.grab({"left": rect[0] + round(at[0] * k), "top": rect[1] + round(at[1] * k),
                                          "width": round(skrzynia.W * k), "height": round(skrzynia.H * k)})
                         img = np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3]
                         if img.shape[:2] != (skrzynia.H, skrzynia.W):
@@ -2474,7 +2485,7 @@ class Overlay:
                             if self.money.see(t, counts, free_known, skrzynia.OWN[t]):
                                 self.q.put(("hud", None))
                         if tab and items and not wait and SET["stash"]:
-                            new = (rect, tab, items)
+                            new = (rect, tab, items, at) if at[0] else (rect, tab, items)
                     if new != shown:
                         shown = new
                         self.q.put(("stash", new))

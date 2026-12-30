@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.43, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.44, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -233,6 +233,11 @@ LICZNIK CHARMÓW
   "Charmy: wyzeruj licznik", a w oknie ustawień "Licznik charmów" (włącz/wyłącz).
 - Gdy któregoś charma nie da się odczytać, program zapisze obrazek w folderze
   "charmy_debug". Wyślij mi go.
+
+GRA NA PADZIE
+- Program sam poznaje układ na padzie, nic nie przełączasz. Działają: ceny w skrzyni (nazwy i kolory zakładek
+  są dowolne), zarobek ze skrzyni i pasek doświadczenia (stoi wtedy nad przyciskami umiejętności).
+- Okno nagród Expedition, Temple, sklep Ange i charmy na padzie nie są jeszcze sprawdzone.
 
 USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 ----------------------------------------------------
