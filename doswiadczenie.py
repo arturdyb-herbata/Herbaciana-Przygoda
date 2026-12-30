@@ -193,11 +193,15 @@ NUMBERS = ("iVBORw0KGgoAAAANSUhEUgAAAIwAAAAUCAAAAAB6norMAAAI7klEQVRIDS3BT2ib5x0H
            "WDYUKcGlrfKuaoH9H6hJiPqd18L5AAAAAElFTkSuQmCC")      # 0-9, each 14 x 20
 
 
+LVL = "iVBORw0KGgoAAAANSUhEUgAAAC0AAAAeCAAAAACdn8hFAAAEjklEQVQ4ER3B20+TZxgA8Od53+/wfi1s5dCWysnjls0lZsFlDl2lpS2H6mK8MMYlXuxiu9vV/oDdLrvaxZJlFzuYaZYdAgIBGSMgTMQ6GYoyRQoq07oMpVBK+x3e95n6+yESMs5AKgDQGQEwhBcIgUhKkKw22BC2by2WERCeQ2QcAQwEACIEAgBCQCQCB3ZG91XameH7DBABdV1DUAAEz3kELxAAYww0dK3OqAXLvVcZoCb1lr2BrYXsFpQdhQCkCDkgEQEgAOcKG5JRttI7zghNx/fhW2T/PbBsuh4BACnUNCSlFLyASNWJtL7SP4ES/a750dvgLZ+5bUhAAFDEdROllIoIEICQtsVj1oOBy1xiwObdsbrynbOLho0IAARo+Jl0XakACACQ1cXiFUt9GQFYVcLu9nBp8exdw0N4hoDrFpeu7RLCM8RYXSzpX/j1WqWOVSXoSoXLS99mTSURJQlL50XGHccFAp8Ax3G3pWJW9pc/qw2s3qJ0MlJa+iZruohS27m3lm/NPJaeIz2z6bX6f2ZW7UgyYS71XHnJwEARjiQixZvnVgyPkRQtx3arwuWJR7ysyoHD7Tuu/pz1QvEuI9ubMTUUNu9ONKxP9awK5SFS4HirD3I/zfpLquw7cKJxunfeC8W6zKWeqzpDLo10e8P6xf7/fJ7UwNHruqPknZkMlCSVwp/uHu6/54bjKbHUk9EBueTpZHN+bPBfQRKBmNNybBf7fSJfVrZo+YD3jBecmmRazPf9hQp1l6VTzRujF3ImEgFnTlPHQWNu7A6pJ/Wn3nzYe025Nckua3ZwjgCFracTjfnxoZwARIYcAwcSgbujtzQv/8rJyNTII0mheMK6MTCncaza4t3x+vzFoZwAYBrnZunV92sLk39IVxxo519N+yQE21LWjf6buoGNBac7GXk6OZSzSKKua2ap/vhuM3Mhb9fF92d/uFuh6OXYEet6301h4Z6yOhRtyE8MPhZAwDgX0re/I3J9JGvv667quVTkRIH2tH57eN5k2Az6/ne2r48PPhYAqEgI2Ap/vOvBlZGto10rXy8LIKpp79Syo/O6h0EwW99tXrs4lBNAKLGS05r1yRt040vt9OtjvQWTEdXEO82F4TldYRWJQ4eb1iaHchah4oYm1bp1orX+1he7Tq5/d49pHlBNvEMsDF43JFZ7Rltb49Op4ZxF+iarUmUpIXwqupwJ75k9t6mTZKom1uFb6JuxCKs8Ld7WuDZ6vgAA/n2hqYKmyDl9dGPTWJu8VCTOPAi1pczF/msCsVLqydi2zZnJVSFpR6f22arfBnqvU9g4O3LfJg1dFoqljOWBK4LQ7xqdyWBZlhxEMiIrnz8SrlQHO5tY6beRomKSONXEU77l89MmoeVCR3vQ0RTjSgG//f0T05EUjsesjR/HBPOQebI2mvDf78sIQiEpUicIgaECpPUHkjlKye2tDRujCxVKIXi8MljNNh8+YYAWkasAgAERAHKDk1Lk8WDIzhVNQERuQLFAwHUkrFCSo0JNYyhJkfQQCZCjkkwSNxg3NbDLHoEkhv8DwHlNm8lKU0cAAAAASUVORK5CYII="
+
+
 class Card:
     """The window of the character has its name and level at the top; it opens on the left side of the screen."""
 
     def __init__(self):
         self.title, self.digits, self.last, self.done = None, None, None, False
+        self.lvl, self.wait, self.pad_done = None, 0, False
 
     def area(self, rect):
         k = (rect[3] - rect[1]) / 1440
@@ -253,13 +257,48 @@ class Card:
             text += str(d)
         return int(text) if 0 < len(text) <= 3 and 0 < int(text) <= 100 else 0
 
+    def look_pad(self, img, ocr):
+        """Played with a controller: the name and "Lvl 96" are in the corner. (name, level), or None when they are not there.
+        A level must be read twice the same, from pictures of two sizes."""
+        import base64
+        import cv2
+        from PIL import Image
+        if self.lvl is None:
+            self.lvl = cv2.imdecode(np.frombuffer(base64.b64decode(LVL), np.uint8), 0)
+        k = img.shape[0] / 215
+        a = cv2.resize(cv2.cvtColor(img, cv2.COLOR_RGB2GRAY), (640, 215), interpolation=cv2.INTER_AREA)[78:120, 114:174]
+        if a.std() < 5 or cv2.minMaxLoc(cv2.matchTemplate(a, self.lvl, cv2.TM_CCOEFF_NORMED))[1] < .8:
+            return None
+
+        def text(x0, y0, x1, y1, high):
+            im = Image.fromarray(img[round(y0 * k):round(y1 * k), round(x0 * k):round(x1 * k)])
+            return " ".join(t for t, *_ in ocr(im.resize((round(im.width * high / im.height), high), Image.BICUBIC)))
+        try:
+            lvl = {(re.findall(r"\d+", text(100, 75, 260, 125, h)) or ["0"])[-1] for h in (100, 150)}
+            lvl = int(lvl.pop()) if len(lvl) == 1 else 0
+            return re.sub(r"\W+", "", text(113, 20, 560, 75, 165)), lvl if lvl <= 100 else 0
+        except Exception as e:
+            print("Okno postaci na padzie:", repr(e))
+            return "", 0
+
     def look(self, img, ocr):
         """(name, level) once for every opening of the window, after two equal readings; otherwise None.
         The name is "" when Windows can not read it. ocr: a function that takes a picture and gives [(text, x, y, w, h)]."""
         at = self.is_open(img)
         if not at:
-            self.last, self.done = None, False
-            return None
+            if self.wait > 0:                    # it was read a moment ago, or could not be read: not every second again
+                self.wait -= 1
+                return None
+            got = self.look_pad(img, ocr)
+            if not got:
+                self.last, self.done, self.pad_done = None, False, False
+                return None
+            self.wait = 5
+            if not got[1] or self.pad_done:
+                return None
+            self.pad_done = True
+            print(f"Okno postaci (pad): nick {got[0]!r}, poziom {got[1]}")
+            return got[0] if len(got[0]) >= 3 else "", got[1]
         if self.done:
             return None
         from PIL import Image

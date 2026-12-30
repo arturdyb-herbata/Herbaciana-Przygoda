@@ -339,7 +339,7 @@ PLATE = 290, 80, 90, 26     # a piece of the golden plate with the title: the sa
 # played with a controller: the same slots, but the panel lies elsewhere and the plate has the name and the colour
 # the player gave to the tab. So the stash is recognised by the iron clasp left of the plate.
 PAD = 300, 54               # how much further right and lower everything lies
-PAD_CLASP = 352, 110, 60, 100    # where to look for the clasp (a few pixels more than the picture of it)
+PAD_CLASP = 352, 108, 128, 108   # (all divide by 4: exact at 1080) where to look for the clasp (a few pixels more than the picture of it)
 CLASP = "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"
 
 
@@ -347,6 +347,38 @@ def is_open(img):
     """img: BGR picture of PLATE. Almost all gold = the stash may be open. Costs next to nothing."""
     a = img.astype(np.int16)
     return float(((a[..., 2] > 120) & (a[..., 2] - a[..., 0] > 30)).mean()) > .8
+
+
+# the shop of Ange lies 65 px further right than the stash, and its cells are 3% bigger than with a mouse
+PAD_SHOP = 32               # the clasp this much further right than in the stash = it is the shop
+PAD_WORD = 187, 24, 190, 42      # the word "Earnings" on the plate, counted from the clasp
+PAD_GRID = -48, 165, 872, 800     # the cells of Earnings, counted from the clasp
+PAD_STEP = 72.27
+WORD = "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"
+
+
+def is_earnings_pad(img):
+    """img: BGR picture of PAD_WORD. The other tabs of the shop hold things that are still for sale."""
+    import cv2
+    w = _png(WORD)
+    a = cv2.resize(cv2.cvtColor(np.ascontiguousarray(img), cv2.COLOR_BGR2GRAY), PAD_WORD[2:], interpolation=cv2.INTER_LINEAR)
+    return a.std() > 5 and cv2.minMaxLoc(cv2.matchTemplate(a, w, cv2.TM_CCOEFF_NORMED))[1] > .75
+
+
+def pad_earnings(img):
+    """img: BGR picture of PAD_GRID. The same cells as they would lie with a mouse, for Earnings.look: (cut out
+    as they are, because the numbers have the same size as everywhere; the whole cells made smaller, for the icons)."""
+    import cv2
+    if img.shape[:2] != (PAD_GRID[3], PAD_GRID[2]):
+        img = cv2.resize(img, PAD_GRID[2:], interpolation=cv2.INTER_AREA if img.shape[0] > PAD_GRID[3] else cv2.INTER_CUBIC)
+    out, whole, e = np.zeros((H, W, 3), np.uint8), np.zeros((H, W, 3), np.uint8), Earnings
+    for r in range(11):
+        for c in range(12):
+            x, y = round(c * PAD_STEP), round(r * PAD_STEP)
+            X, Y = e.X + c * e.STEP, e.Y + r * e.STEP
+            out[Y:Y + e.STEP, X:X + e.STEP] = img[y:y + e.STEP, x:x + e.STEP]
+            whole[Y:Y + e.CELL, X:X + e.CELL] = cv2.resize(img[y + 2:y + 74, x + 4:x + 76], (e.CELL, e.CELL), interpolation=cv2.INTER_AREA)
+    return out, whole
 
 
 def is_open_pad(img):
@@ -361,7 +393,11 @@ def is_open_pad(img):
         a = cv2.resize(a, PAD_CLASP[2:], interpolation=cv2.INTER_AREA if a.shape[0] > PAD_CLASP[3] else cv2.INTER_CUBIC)
     if a.std() < 5:                             # one colour fits every pattern
         return None
-    _, best, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(a, _clasp, cv2.TM_CCOEFF_NORMED))
+    m = cv2.matchTemplate(a, _clasp, cv2.TM_CCOEFF_NORMED)
+    _, best, _, (x, y) = cv2.minMaxLoc(m)
+    if 0 < x < m.shape[1] - 1 and 0 < y < m.shape[0] - 1:     # between the pixels: the top of a parabola
+        (l, r), (u, d) = m[y, [x - 1, x + 1]], m[[y - 1, y + 1], x]
+        x, y = x + float((l - r) / (2 * (l + r - 2 * best) - 1e-9)), y + float((u - d) / (2 * (u + d - 2 * best) - 1e-9))
     return (x + PAD[0] - 356, y + PAD[1] - 114) if best > .7 else None      # 356, 114: the clasp at 2560x1440
 
 
@@ -584,14 +620,14 @@ class Earnings:
         self.names = {}                     # cell -> (picture, what it is)
         self.at = set()                     # cells with money in the last good picture
 
-    def look(self, img):
-        """img: BGR picture of the panel. None: this tab is not open. Otherwise (money, sure): {family: quantity}."""
+    def look(self, img, faces=None):
+        """img: BGR picture of the panel. faces: the same for the icons; given = the tab was checked already. None: this tab is not open. Otherwise (money, sure): {family: quantity}."""
         import cv2
         x, y, w, h = self.TAB
         t = cv2.cvtColor(img[y - 3:y + h + 3, x - 3:x + w + 3], cv2.COLOR_BGR2GRAY)
-        if t[3:-3, 3:-3].mean() < 118 or cv2.minMaxLoc(cv2.matchTemplate(t, self.tab, cv2.TM_CCOEFF_NORMED))[1] < .93:
+        if faces is None and (t[3:-3, 3:-3].mean() < 118 or cv2.minMaxLoc(cv2.matchTemplate(t, self.tab, cv2.TM_CCOEFF_NORMED))[1] < .93):
             return None
-        grid = img[self.Y:self.Y + 11 * self.STEP, self.X:self.X + 12 * self.STEP]
+        grid, face = (a[self.Y:self.Y + 11 * self.STEP, self.X:self.X + 12 * self.STEP] for a in (img, img if faces is None else faces))
         if self.key is not None and self.was and np.abs(grid[::3, ::3].astype(np.int16) - self.key).max() < 14:
             return self.was                 # nothing has changed
         money, at, sure = {}, set(), bool(self.icons.img)
@@ -615,7 +651,7 @@ class Earnings:
                 if text:                    # the same thing as a moment ago? then its name is known
                     old = self.names.get((r, c))
                     if old is None or np.abs(old[0] - cell.astype(np.int16)).mean() > 4:
-                        old = self.names[r, c] = cell.astype(np.int16), self.name(grid[cy:cy + self.CELL, cx:cx + self.CELL])
+                        old = self.names[r, c] = cell.astype(np.int16), self.name(face[cy:cy + self.CELL, cx:cx + self.CELL])
                     name = old[1]
                 if name:
                     at.add((r, c))

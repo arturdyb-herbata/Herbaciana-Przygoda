@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.44"
+VERSION = "1.9.45"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -2124,7 +2124,7 @@ class Overlay:
         if lvl == 100:
             return *head, [("title", "Najwyższy poziom", w.GOLD)], line
         if r["left"] is None:
-            wait = "liczę tempo" + ("" if short else ", zagraj chwilę") if lvl else "naciśnij C" + ("" if short else ", odczytam poziom")
+            wait = "liczę tempo" + ("" if short else ", zagraj chwilę") if lvl else ("otwórz menu" if self.xp_bar.pad else "naciśnij C") + ("" if short else ", odczytam poziom")
             return *head, parts + [sep, ("thin", wait, w.MUTED)], line if r["hurt"] else w.LINE
         # the pace on the maps now; a dash after a break, until there is a minute of play to count from
         pace = doswiadczenie.million(r["now"]) if r["now"] else decimal(r["now_part"] * 100) + "%" if r["now_part"] else None
@@ -2464,6 +2464,20 @@ class Overlay:
                                     shown = None
                                     self.q.put(("stash", None))
                                 continue
+                        if at[0] > skrzynia.PAD[0] + skrzynia.PAD_SHOP:    # a controller, the shop of Ange
+                            def piece(dx, dy, w, h):       # counted from the clasp
+                                shot = sct.grab({"left": rect[0] + round((at[0] - skrzynia.PAD[0] + 356 + dx) * k),
+                                                 "top": rect[1] + round((at[1] - skrzynia.PAD[1] + 114 + dy) * k),
+                                                 "width": round(w * k), "height": round(h * k)})
+                                return np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3]
+                            if skrzynia.is_earnings_pad(piece(*skrzynia.PAD_WORD)):
+                                money = shop.look(*skrzynia.pad_earnings(piece(*skrzynia.PAD_GRID)))
+                                if money[1]:
+                                    self.money.shop(money[0])
+                            if shown is not None:
+                                shown = None
+                                self.q.put(("stash", None))
+                            continue
                         shot = sct.grab({"left": rect[0] + round(at[0] * k), "top": rect[1] + round(at[1] * k),
                                          "width": round(skrzynia.W * k), "height": round(skrzynia.H * k)})
                         img = np.frombuffer(shot.raw, np.uint8).reshape(shot.height, shot.width, 4)[..., :3]
