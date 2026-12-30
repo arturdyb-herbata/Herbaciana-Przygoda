@@ -13,20 +13,22 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ART = os.path.join(HERE, "grafika")
 SS = 4                                   # rysujemy 4x większe
 
-INK = (13, 18, 27)                       # tło etykiet (dół)
-INK2 = (26, 36, 50)                      # tło etykiet (góra)
+INK = INK2 = (22, 25, 30)                # tło etykiet i okien: gładki grafit
+RAISED, HOVER = (30, 34, 40), (42, 47, 55)   # przyciski i pola; zaznaczone albo pod myszą
+BORDER, OFF = (52, 58, 67), (70, 77, 88)     # cienka obwódka i kreski; wyłączony przełącznik
 EDGE = (5, 6, 9)                         # zewnętrzna obwódka (nigdy czysta czerń: ta jest przezroczysta)
-CREAM = (239, 230, 210)
-MUTED = (189, 179, 159)
-GOLD = (255, 226, 166)
-GOLD_LINE = (240, 199, 119)
-GREEN = (99, 201, 124)
+CREAM = (244, 245, 247)
+MUTED = (158, 165, 176)
+GOLD = (255, 200, 110)
+GOLD_LINE = (255, 184, 77)
+GREEN = (92, 214, 140)
 URGENT, URGENT_LINE = (255, 112, 92), (226, 70, 52)
 RED = (232, 96, 74)
-GREY = (120, 124, 130)
+GREY = (96, 104, 116)
 UP = (126, 208, 255)
 DOWN = (255, 176, 96)
-LINE = (62, 77, 98)                      # quiet frame (panels, stash)
+LINE = (70, 77, 88)                      # quiet: no colour at the edge (panels, stash)
+SIDE = (140, 148, 160)                   # Temple: a card for the side
 DANGER = (240, 66, 52)
 GOOD = (116, 232, 146)                    # a good rune (more rarity, more experience)
 PAPER = (232, 215, 178)
@@ -34,7 +36,7 @@ BROWN = (38, 26, 18)
 
 
 # ---------- fonts and icons ----------
-FILES = {"b": ("tekst-gruby.ttf", "segoeuib.ttf"), "r": ("tekst.ttf", "segoeui.ttf"), "h": ("naglowek.ttf", "georgiab.ttf")}
+FILES = {"b": ("tekst-gruby.ttf", "segoeuib.ttf"), "r": ("tekst.ttf", "segoeui.ttf"), "h": ("tekst-gruby.ttf", "segoeuib.ttf")}
 
 
 @functools.lru_cache(None)
@@ -87,30 +89,30 @@ def mix(a, b, k):
     return tuple(round(x + (y - x) * k) for x, y in zip(a, b))
 
 
-def plate(w, h, line, radius, thick=1.6, tint=None, top=INK2, bottom=INK):
-    """Rounded label: dark outline, coloured line, body slightly lighter at the top."""
-    return _plate(w, h, tuple(line), radius, thick, tint and tuple(tint), tuple(top), tuple(bottom)).copy()
+def plate(w, h, line, radius, thick=1.6, tint=None, top=None, bottom=None, side=None):
+    """Flat graphite label or window with a thin border. The colour `line` is only a strip: on the left of a label,
+    on the top of a window. With `top` (buttons, options) there is no strip and `line` is the border."""
+    accent = None if top or tuple(line) == LINE else "left" if side or side is None and h < 100 else "top"
+    return _plate(w, h, tuple(line), min(radius, 9), tint and tuple(tint), tuple(bottom or top or INK), bool(top), accent).copy()
 
 
 @functools.lru_cache(maxsize=160)
-def _plate(w, h, line, radius, thick, tint, top, bottom):
+def _plate(w, h, line, radius, tint, body, framed, accent):
     W, H, r = w * SS, h * SS, radius * SS
     im = Image.new("RGBA", (W, H))
     d = ImageDraw.Draw(im)
-    o = 1.3 * SS                                    # dark outline
-    t = thick * SS
+    o, t = 1.3 * SS, 1.1 * SS                       # dark outline, border
     d.rounded_rectangle((0, 0, W - 1, H - 1), r, fill=EDGE + (255,))
-    d.rounded_rectangle((o, o, W - 1 - o, H - 1 - o), max(1, r - o), fill=line + (255,))
+    d.rounded_rectangle((o, o, W - 1 - o, H - 1 - o), max(1, r - o), fill=(line if framed else BORDER) + (255,))
     if tint:
-        top, bottom = mix(top, tint, .26), mix(bottom, tint, .1)
-    body = shade((W, H), top, bottom)
-    m = Image.new("L", (W, H))
-    ImageDraw.Draw(m).rounded_rectangle((o + t, o + t, W - 1 - o - t, H - 1 - o - t), max(1, r - o - t), fill=255)
-    im.paste(body, (0, 0), m)
-    # soft light along the upper edge
-    glow = Image.new("L", (W, H))
-    ImageDraw.Draw(glow).rounded_rectangle((o + t, o + t, W - 1 - o - t, o + t + 1.1 * SS), .5 * SS, fill=46)
-    im.paste((255, 255, 255), (0, 0), ImageChops.multiply(glow, m))
+        body = mix(body, tint, .22)
+    d.rounded_rectangle((o + t, o + t, W - 1 - o - t, H - 1 - o - t), max(1, r - o - t), fill=body + (255,))
+    if accent:
+        m, z = Image.new("L", (W, H)), Image.new("L", (W, H))
+        ImageDraw.Draw(m).rounded_rectangle((o, o, W - 1 - o, H - 1 - o), max(1, r - o), fill=255)
+        n = max(3, min(5, (h if accent == "left" else w) * .09)) * SS + o
+        ImageDraw.Draw(z).rectangle((0, 0, n, H) if accent == "left" else (0, 0, W, n), fill=255)
+        im.paste(line, (0, 0), ImageChops.multiply(m, z))
     return im.resize((w, h), Image.LANCZOS)
 
 
@@ -220,7 +222,7 @@ def label(parts, line=GOLD_LINE, k=1.0, tint=None, thick=1.6, h=38):
             im.alpha_composite(i, (round(x), round(cy - i.height / 2)))
         elif t == "sep":
             c = round(x + wide(p) / 2)
-            ImageDraw.Draw(im).line((c, H * .28, c, H * .7), fill=mix(INK2, GOLD_LINE, .55) + (255,), width=max(1, round(1.3 * k)))
+            ImageDraw.Draw(im).line((c, H * .28, c, H * .7), fill=OFF + (255,), width=max(1, round(1.3 * k)))
         elif t in ("up", "down"):
             e = arrow(im, x, cy, ar, t == "up", UP if t == "up" else DOWN)
             write(im, e + round(3 * k), cy, p[1], "b", size[t], UP if t == "up" else DOWN)
@@ -245,7 +247,7 @@ def _xp_ring(D, level, p, gain, lost, past, line):
         d.ellipse((i, i, n - 1 - i, n - 1 - i), fill=tuple(color) + (255,))
     disc(0, EDGE)
     disc(1.3, line)
-    disc(3, (7, 11, 17))
+    disc(3, (12, 14, 17))
     gain, past = (min(max(v, .025), max(p, .025)) if v > 0 else 0 for v in (gain, past))        # thinner could not be seen
     top = max(p, gain)
     past = min(past, top - gain)
@@ -345,62 +347,6 @@ def tray_icon(n=64):
 
 
 # ---------- prices of rewards ----------
-BRONZE = (214, 176, 112), (104, 74, 40)            # metal frames: light at the top, dark at the bottom
-RUBY = (240, 112, 92), (134, 32, 26)
-EMERALD = (168, 240, 180), (38, 128, 72)
-BRIGHT = (255, 236, 184), (176, 122, 52)
-IRON = (120, 134, 152), (52, 62, 76)
-
-
-def _cut(W, H, i, left, right):
-    """Mask of a plate with cut corners, `i` px inside its edge."""
-    a, b = max(0, left - i * .586), max(0, right - i * .586)
-    W, H = W - 1, H - 1
-    m = Image.new("L", (W + 1, H + 1))
-    ImageDraw.Draw(m).polygon([(i + a, i), (W - i - b, i), (W - i, i + b), (W - i, H - i - b), (W - i - b, H - i), (i + a, H - i),
-                               (i, H - i - a), (i, i + a)], fill=255)
-    return m
-
-
-def metal_plate(w, h, metal, left, right, tint=None, k=1.0, shine=20):
-    """Plate in a metal frame with a thin line inside; left, right: how much the corners are cut."""
-    w, h = round(w), round(h)
-    W, H, s = w * SS, h * SS, k * SS
-    left, right = left * SS, right * SS
-    im = Image.new("RGBA", (W, H))
-    im.paste(EDGE + (255,), (0, 0), _cut(W, H, 0, left, right))
-    im.paste(shade((W, H), *metal), (0, 0), _cut(W, H, 1.4 * s, left, right))
-    im.paste((8, 11, 17), (0, 0), _cut(W, H, 3.6 * s, left, right))
-    top, bottom = (34, 46, 63), INK
-    if tint:
-        top, bottom = mix(top, tint, .34), mix(bottom, tint, .12)
-    inner = _cut(W, H, 4.8 * s, left, right)
-    im.paste(shade((W, H), top, bottom), (0, 0), inner)
-    line = ImageChops.subtract(_cut(W, H, 6.4 * s, left, right), _cut(W, H, 7.3 * s, left, right))
-    im.paste(mix(*metal, .35), (0, 0), line.point(lambda v: round(v * .42)))
-    if shine:
-        g = Image.new("L", (W, H))
-        ImageDraw.Draw(g).rectangle((0, 0, W, H * .46), fill=shine)
-        im.paste((255, 255, 255), (0, 0), ImageChops.multiply(g, inner))
-    return im.resize((w, h), Image.LANCZOS)
-
-
-@functools.lru_cache(64)
-def socket(D, kind, metal, k):
-    """Round setting with a currency inside."""
-    N, s = D * SS, SS * k
-    im = Image.new("RGBA", (N, N))
-    for i, fill in ((0, EDGE), (1.4 * s, metal), (4.2 * s, (6, 8, 13)), (5.2 * s, ((16, 22, 32), (44, 56, 74)))):
-        q = Image.new("L", (N, N))
-        ImageDraw.Draw(q).ellipse((i, i, N - 1 - i, N - 1 - i), fill=255)
-        im.paste(shade((N, N), *fill) if isinstance(fill[0], tuple) else fill, (0, 0), q)
-    im = im.resize((D, D), Image.LANCZOS)
-    if kind:
-        c = icon(kind, round(D * .66))
-        im.alpha_composite(c, ((D - c.width) // 2, (D - c.height) // 2))
-    return im
-
-
 def _more(r):
     """What stands behind the price: ("text"|"thin"|"up"|"down", text, colour)."""
     if r["ex"] is None:
@@ -435,22 +381,22 @@ def _none(r):
 
 
 def price_tag(r, sizes, k=1.0, danger=False):
-    """Price of one reward: currency in a round setting and a pointed plate."""
+    """Price of one reward: currency, price and what stands behind it; green is the best, red has a bad rune."""
     first, W = sizes
     known, best = r["ex"] is not None, r["best"]
-    metal = RUBY if danger else EMERALD if best else BRONZE if known else IRON
+    line = DANGER if danger else GREEN if best else GOLD_LINE if known else GREY
     D, h = round(46 * k), round(38 * k)
-    x, cy = round(D * .45), D / 2
     im = Image.new("RGBA", (W, D))
-    im.alpha_composite(metal_plate(W - x, h, metal, 3 * k, h / 2, GREEN if best else (200, 30, 20) if danger else None, k), (x, (D - h) // 2))
-    im.alpha_composite(socket(D, r.get("icon") if known else None, metal, k), (0, 0))
-    big, px = round(25 * k), round(17 * k)
-    x = D + 7 * k
+    im.alpha_composite(plate(W, h, line, round(7 * k), tint=line if best or danger else None), (0, (D - h) // 2))
+    big, px, s = round(25 * k), round(17 * k), round(27 * k)
+    x, cy = 14 * k, D / 2
     if not known:
-        write(im, cy - width("?", "b", big) / 2, cy, "?", "b", big, MUTED)
         write(im, x, cy, _none(r), "r", round(19 * k), MUTED)
         return hard(im)
-    write(im, x, cy, r["label"], "b", big, (214, 255, 222) if best else CREAM)
+    if r.get("icon"):
+        im.alpha_composite(icon(r["icon"], s), (round(x), round(cy - s / 2)))
+    x += 34 * k
+    write(im, x, cy, r["label"], "b", big, (190, 250, 208) if best else CREAM)
     x += first + 14 * k
     for kind, text, color in _more(r):
         if kind in ("up", "down"):
@@ -463,7 +409,7 @@ def rates_box(rates, W, k=1.0):
     """Market rates one under another. rates: [(kind, text, kind)]."""
     line, px, s = 31 * k, round(21 * k), round(27 * k)
     H = round(line * len(rates) + 20 * k)
-    im = metal_plate(W, H, BRIGHT, 11 * k, 11 * k, None, k, 0)
+    im = plate(W, H, GOLD_LINE, round(7 * k), side=True)
     num = max(width(t, "b", px) for _, t, _ in rates)
     x0 = (W - (2 * s + num + 58 * k)) / 2
     for i, (a, t, b) in enumerate(rates):
@@ -481,7 +427,7 @@ def stash_tag(text, kind, k):
     fam, px, ic = "b" if kind == "divine" else "r", max(12, round(17 * k)), max(10, round(15 * k))
     h = max(14, round(19 * k))
     w = round(width(text, fam, px)) + (ic + round(3 * k) if kind else 0) + round(8 * k)
-    bg = (242, 200, 112) if kind == "divine" else (44, 54, 70)
+    bg = (242, 200, 112) if kind == "divine" else HOVER
     shape = Image.new("L", (w * SS, h * SS))
     ImageDraw.Draw(shape).rounded_rectangle((0, 0, w * SS - 1, h * SS - 1), 2.6 * k * SS, fill=255)
     im = Image.new("RGBA", (w, h), bg + (255,))
@@ -497,29 +443,17 @@ def charm_tag(n, k):
     px = max(13, round(18 * k))
     t = f"×{n}"
     w, h = round(width(t, "b", px)) + round(11 * k), max(16, round(22 * k))
-    im = plate(w, h, GOLD_LINE if n else GREY, round(6 * k), 1)
+    im = plate(w, h, GOLD_LINE if n else GREY, round(6 * k), top=INK)
     write(im, round(5.5 * k), h / 2, t, "b", px, GOLD if n else MUTED)
     return hard(im)
 
 
 def rule(im, x0, x1, y, k):
-    """Thin gold line with a small diamond in the middle, fading out to both sides."""
-    W, h = round(x1 - x0), max(9, round(11 * k))
-    t = Image.new("L", (W * SS, h * SS))
-    d = ImageDraw.Draw(t)
-    c, m, q = W * SS / 2, h * SS / 2, 4.2 * k * SS
-    for a, b in ((0, c - 2.2 * q), (c + 2.2 * q, W * SS)):
-        d.line((a, m, b, m), fill=255, width=round(1.2 * SS))
-    d.polygon([(c, m - q), (c + q, m), (c, m + q), (c - q, m)], fill=255)
-    t = t.resize((W, h), Image.LANCZOS)
-    f = Image.linear_gradient("L").rotate(90).resize((max(1, W // 2), h))
-    fade = Image.new("L", (W, h), 255)
-    fade.paste(f, (0, 0))
-    fade.paste(f.transpose(Image.FLIP_LEFT_RIGHT), (W - f.width, 0))
-    im.paste(GOLD_LINE, (round(x0), round(y - h / 2)), ImageChops.multiply(t, fade))
+    """Thin line across a window."""
+    ImageDraw.Draw(im).line((round(x0), round(y), round(x1), round(y)), fill=BORDER + (255,), width=max(1, round(1.2 * k)))
 
 
-def badge(im, cx, cy, text, px, color, fill=(16, 26, 38)):
+def badge(im, cx, cy, text, px, color, fill=INK):
     """Number in a circle."""
     n = round(px * 1.75)
     b = Image.new("RGBA", (n * SS, n * SS))
@@ -701,7 +635,7 @@ def menu_info(n, k, name=None, text=None, on=False, good=False):
     """Line under the runes: what the rune under the mouse does."""
     W = menu_size(n, k)[0] - round(2 * PAD * k)
     H = round((INFO - 18) * k)
-    im = plate(W, H, LINE, round(9 * k), 1, None, (20, 28, 40), (17, 24, 35))
+    im = plate(W, H, LINE, round(9 * k), 1, None, RAISED)
     x, cy, px = round(18 * k), H / 2, round(21 * k)
     if name:
         x = write(im, x, cy, name, "b", px, (GOOD if good else (255, 150, 130)) if on else GOLD) + 12 * k
@@ -735,11 +669,10 @@ def button(text, k, main=False, hot=False):
     px, h = round(20 * k), round(42 * k)
     w = round(width(text, "b", px) + 40 * k)
     if main:
-        im = plate(w, h, (255, 236, 190) if hot else GOLD_LINE, round(9 * k), 1.4, None,
-                   (255, 222, 160) if hot else (246, 208, 134), (246, 204, 124) if hot else (232, 184, 100))
-        col = (26, 18, 6)
+        body = (255, 206, 130) if hot else GOLD_LINE
+        im, col = plate(w, h, body, round(7 * k), top=body), (26, 18, 6)
     else:
-        im = plate(w, h, GOLD_LINE if hot else (96, 104, 112), round(9 * k), 1.2, None, (32, 44, 60), (20, 28, 40))
+        im = plate(w, h, OFF if hot else BORDER, round(7 * k), top=HOVER if hot else RAISED)
         col = GOLD if hot else CREAM
     write(im, 20 * k, h / 2, text, "b", px, col)
     return im
@@ -751,7 +684,7 @@ def tile(k, text, main=True, dim=False):
     Smaller than the cell, so that the green light of the game stays visible around it."""
     px, k = (round(20 * k), k * .56) if dim else (round(27 * k), k * .8)
     w, h = round(132 * k), round(113 * k)
-    line, fill = ((255, 207, 131), (92, 62, 24)) if main is True else ((132, 148, 170), (32, 40, 54)) if not main else (main, (74, 18, 16))
+    line, fill = (GOLD_LINE, (92, 62, 24)) if main is True else (SIDE, HOVER) if not main else (main, (74, 18, 16))
     if dim:                                # a later step: small and dark, only to know what comes
         line, fill = mix((12, 15, 21), line, .62), mix((12, 15, 21), fill, .6)
     im = Image.new("RGBA", (w * SS, h * SS))
@@ -778,7 +711,7 @@ def frame(k, w, h, color):
 def number(k, text, main=True, dim=False):
     n = round((38 if dim else 50) * k)
     im = Image.new("RGBA", (n, n))
-    color = (255, 207, 131) if main is True else main or (132, 148, 170)
+    color = GOLD_LINE if main is True else main or SIDE
     badge(im, n / 2, n / 2, text, round((19 if dim else 26) * k), mix((12, 15, 21), color, .62) if dim else color)
     return hard(im)
 
@@ -799,7 +732,7 @@ def road(points, k):
     return hard(im.resize((w, h), Image.LANCZOS)), x0, y0
 
 
-def pointer(a, b, k, color=(255, 207, 131)):
+def pointer(a, b, k, color=GOLD_LINE):
     """Arc with an arrow from the card (a) to its cell (b). Returns (picture, left, top)."""
     side = 1 if b[0] > a[0] else -1
     b = b[0] - side * 58 * k, b[1] - 10 * k
@@ -825,66 +758,78 @@ def pointer(a, b, k, color=(255, 207, 131)):
 
 
 # ---------- settings ----------
-def settings_window(k, sub_, groups, buttons, hot=None, corner=None):
-    """groups: [(column 0/1, title, [("on", key, name, info, value) or ("pick", key, name, [(value, text)], value)])],
-    buttons: [(text, action, main)]. Returns (picture, [((x0, y0, x1, y1), key, value)])."""
-    def tall(items):
-        return 48 + sum(66 if i[0] == "on" else 88 for i in items) + 14
-    left, right = (sum(tall(i) for c, _, i in groups if c == n) for n in (0, 1))
-    COL, W0 = 580, 1180
-    H0 = 120 + max(left, right) + 96
-    W, H = round(W0 * k), round(H0 * k)
-    im = plate(W, H, GOLD_LINE, round(16 * k), 1.8)
-    im.alpha_composite(icon("torebka", round(58 * k)), (round(34 * k), round(20 * k)))
-    write(im, 108 * k, 40 * k, "Ustawienia", "h", round(33 * k), GOLD)
-    write(im, 108 * k, 74 * k, sub_, "r", round(20 * k), MUTED)
-    rule(im, 34 * k, W - 34 * k, 106 * k, k)
-    zones, y = [], [142, 142]
-    if corner:                                 # the update: (text, main?)
-        b = button(corner[0], k, corner[1], hot == ("update", None))
-        x, t = W - round(40 * k) - b.width, round(34 * k)
+def switch(on, k):
+    w, h = round(52 * k), round(28 * k)
+    z = Image.new("RGBA", (w * SS, h * SS))
+    d = ImageDraw.Draw(z)
+    d.rounded_rectangle((0, 0, z.width - 1, z.height - 1), z.height / 2, fill=(GREEN if on else OFF) + (255,))
+    cx, r = z.width - z.height / 2 if on else z.height / 2, z.height * .37
+    d.ellipse((cx - r, z.height / 2 - r, cx + r, z.height / 2 + r), fill=(255, 255, 255, 255))
+    return z.resize((w, h), Image.LANCZOS)
+
+
+def settings_window(k, sub_, groups, tab, buttons, hot=None, corner=None):
+    """One group at a time, their names on the left.
+    groups: [(title, [("on", key, name, info, value) or ("pick", key, name, [(value, text)], value)])],
+    buttons: [(text, action)], corner: (text, main?) of the update. Returns (picture, [((x0, y0, x1, y1), key, value)])."""
+    W0, SIDEBAR, X, TOP = 880, 250, 286, 104
+    tall = lambda items: sum(76 if i[0] == "on" else 92 for i in items)
+    H0 = TOP + max(max(tall(i) for _, i in groups), 48 * len(groups) + 38 * len(buttons) + 20) + 80
+    W, H, zones = round(W0 * k), round(H0 * k), []
+    im = plate(W, H, GOLD_LINE, round(8 * k))
+    d = ImageDraw.Draw(im)
+
+    def area(x0, y0, x1, y1, key, value):
+        zones.append((tuple(round(v * k) for v in (x0, y0, x1, y1)), key, value))
+        return hot == (key, value)
+    im.alpha_composite(icon("torebka", round(44 * k)), (round(24 * k), round(26 * k)))
+    write(im, 78 * k, 40 * k, "Ustawienia", "b", round(26 * k), CREAM)
+    write(im, 78 * k, 65 * k, sub_, "r", round(17 * k), MUTED)
+    d.line((round(SIDEBAR * k), round(8 * k), round(SIDEBAR * k), H - 4), fill=BORDER + (255,), width=max(1, round(1.2 * k)))
+    y = 122
+    for i, (title, _) in enumerate(groups):
+        over = area(4, y - 23, SIDEBAR - 1, y + 23, "tab", i)
+        if i == tab:
+            d.rectangle((3, round((y - 23) * k), round(SIDEBAR * k) - 1, round((y + 23) * k)), fill=HOVER + (255,))
+            d.rectangle((3, round((y - 23) * k), 3 + round(4 * k), round((y + 23) * k)), fill=GOLD_LINE + (255,))
+        write(im, 28 * k, y * k, title, "b", round(20 * k), CREAM if i == tab else GOLD if over else MUTED)
+        y += 48
+    rule(im, 24 * k, (SIDEBAR - 24) * k, (y - 10) * k, k)
+    y += 20
+    for text, act in buttons:
+        over = area(4, y - 18, SIDEBAR - 1, y + 18, act, None)
+        write(im, 28 * k, y * k, text, "r", round(19 * k), GOLD if over else CREAM)
+        y += 38
+    title, items = groups[tab]
+    write(im, X * k, 48 * k, title, "b", round(26 * k), CREAM)
+    y = TOP
+    for n, (kind, key, name, info, value) in enumerate(items):
+        write(im, X * k, y * k, name, "b", round(22 * k), CREAM)
+        if kind == "on":
+            over = area(X - 12, y - 22, W0 - 24, y + 45, key, not value)
+            write(im, X * k, (y + 24) * k, info, "r", round(18 * k), CREAM if over else MUTED)
+            im.alpha_composite(switch(value, k), (round((W0 - 88) * k), round((y - 3) * k)))
+            y += 76
+        else:
+            q = X
+            for v, text in info:
+                on, px = v == value, round(20 * k)
+                w = width(text, "b", px) / k + 30
+                over = area(q, y + 18, q + w, y + 54, key, v)
+                b = plate(round(w * k), round(36 * k), GOLD_LINE if on else OFF if over else BORDER, round(7 * k), top=(72, 54, 26) if on else HOVER if over else RAISED)
+                write(b, 15 * k, b.height / 2, text, "b", px, GOLD if on else CREAM if over else MUTED)
+                im.alpha_composite(b, (round(q * k), round((y + 18) * k)))
+                q += w + 8
+            y += 92
+        if n < len(items) - 1:
+            rule(im, X * k, (W0 - 36) * k, (y - 28) * k, k)
+    t = round((H0 - 62) * k)
+    b = button("Zamknij", k, True, hot == ("close", None))
+    x = W - round(36 * k) - b.width
+    im.alpha_composite(b, (x, t))
+    zones.append(((x, t, x + b.width, t + b.height), "close", None))
+    if corner:
+        b, x = button(corner[0], k, corner[1], hot == ("update", None)), round(X * k)
         im.alpha_composite(b, (x, t))
         zones.append(((x, t, x + b.width, t + b.height), "update", None))
-    for col, title, items in groups:
-        x, t = 40 + col * COL, y[col]
-        write(im, x * k, t * k, title, "h", round(24 * k), GOLD)
-        t += 44
-        for kind, key, name, info, value in items:
-            write(im, x * k, t * k, name, "b", round(23 * k), CREAM)
-            if kind == "on":
-                write(im, x * k, (t + 24) * k, info, "r", round(18 * k), MUTED)
-                w, h = 58 * k, 30 * k
-                z = Image.new("RGBA", (round(w) * SS, round(h) * SS))
-                d = ImageDraw.Draw(z)
-                d.rounded_rectangle((0, 0, z.width - 1, z.height - 1), z.height / 2,
-                                    fill=((99, 201, 124) if value else (62, 72, 88)) + (255,))
-                cx = z.width - z.height / 2 if value else z.height / 2
-                r = z.height * .4
-                d.ellipse((cx - r, z.height / 2 - r, cx + r, z.height / 2 + r), fill=(244, 238, 224, 255))
-                im.alpha_composite(z.resize((round(w), round(h)), Image.LANCZOS), (round((x + 442) * k), round((t - 5) * k)))
-                zones.append(((round((x - 10) * k), round((t - 22) * k), round((x + 510) * k), round((t + 42) * k)), key, not value))
-                t += 66
-            else:
-                q = x
-                for v, text in info:
-                    on = v == value
-                    px = round(20 * k)
-                    w = width(text, "b", px) / k + 30
-                    c = plate(round(w * k), round(38 * k), GOLD_LINE if on or hot == (key, v) else (70, 80, 94), round(8 * k), 1.4, None,
-                              *(((92, 62, 24), (60, 42, 18)) if on else (INK2, INK)))
-                    write(c, 15 * k, c.height / 2, text, "b", px, GOLD if on else CREAM if hot == (key, v) else MUTED)
-                    im.alpha_composite(c, (round(q * k), round((t + 20) * k)))
-                    zones.append(((round(q * k), round((t + 20) * k), round((q + w) * k), round((t + 58) * k)), key, v))
-                    q += w + 8
-                t += 88
-        y[col] = t + 14
-    top = H0 - 84
-    rule(im, 34 * k, W - 34 * k, top * k, k)
-    q = 40
-    for text, act, main in buttons:
-        b = button(text, k, main, hot == (act, None))
-        x = W - round(40 * k) - b.width if main else round(q * k)
-        im.alpha_composite(b, (x, round((top + 22) * k)))
-        zones.append(((x, round((top + 22) * k), x + b.width, round((top + 22) * k) + b.height), act, None))
-        q += 0 if main else b.width / k + 12
     return hard(im), zones

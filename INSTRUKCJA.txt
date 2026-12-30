@@ -1,12 +1,12 @@
-﻿Herbaciana Przygoda  (wersja 1.9.42, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.43, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
 Gdy w grze otworzysz okno z nagrodami (np. "Runeshape Combinations"),
 program sam je wykrywa, odczytuje nazwy (OCR Windowsa), bierze ceny
 z poe.ninja i obok każdej nagrody pokazuje cenę z ikoną Exalta/Divine:
-  ZIELONA ramka = najlepsza nagroda, BRĄZOWE = reszta, "brak ceny" = poe.ninja jej nie ma,
-  CZERWONA ramka na cenie i na runie = jest tam runa, której nie chcesz.
+  ZIELONA cena = najlepsza nagroda, ŻÓŁTY pasek z boku = reszta, "brak ceny" = poe.ninja jej nie ma,
+  CZERWONA cena i ramka na runie = jest tam runa, której nie chcesz.
 Po zamknięciu okna ceny znikają.
 Program nie wysyła do gry żadnych klawiszy ani kliknięć. Nie używa Claude
 ani żadnych płatnych usług, potrzebuje tylko internetu (poe.ninja).
@@ -236,6 +236,8 @@ LICZNIK CHARMÓW
 
 USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 ----------------------------------------------------
+- Z lewej wybierasz zakładkę: Na ekranie, Ceny, Zachowanie, Paski i alarm. Pod nimi są runy, ranking,
+  charmy, zarobek po dniach i strona programu. Na dole jest przycisk aktualizacji.
 - Każda zmiana zapisuje się od razu. Okno przesuniesz, łapiąc je w pustym miejscu.
   Zamyka je Esc, SHIFT+F8 albo "Zamknij".
 - Gdy gra jest wyłączona albo zminimalizowana, nakładka znika z ekranu i czeka w tle. Wraca razem z grą.

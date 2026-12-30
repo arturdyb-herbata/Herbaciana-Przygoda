@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.42"
+VERSION = "1.9.43"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1184,33 +1184,32 @@ class SettingsMenu(RuneMenu):
     def make(self):
         on = lambda key, name, info: ("on", key, name, info, SET[key])
         pick = lambda key, name, ops: ("pick", key, name, ops, SET[key])
-        news = self.ov.news
-        im, self.zones = wyglad.settings_window(self.k, f"Herbaciana Przygoda {VERSION}" + (f", dostępna nowa: {news}" if news else ""), [
-            (0, "Na ekranie", [
+        im, self.zones = wyglad.settings_window(self.k, f"wersja {VERSION}", [
+            ("Na ekranie", [
                 on("enabled", "Nakładka", "wszystko naraz"),
                 on("stash", "Ceny w skrzyni", "zakładki specjalne, także w folderach"),
                 on("temple", "Podpowiedzi w Temple", "gdzie położyć kartę i medalion"),
                 on("charms", "Licznik charmów", "ile razy każdy się użył"),
                 on("show_hud", "Pasek zarobku", "na górze ekranu"),
                 on("xp", "Pasek doświadczenia", "poziom, tempo i czas do następnego")]),
-            (0, "Ceny", [
+            ("Ceny", [
                 pick("sell_factor", "Cena sprzedażowa", [(v, f"{v * 100:.0f}%") for v in (.7, .8, .85, .9, 1.0)]),
                 pick("temple_want", "Nagroda Architekta w Temple", [("lineage", "Lineage"), ("waluta", "waluta"), ("", "bez podpowiedzi")]),
                 pick("low_volume_div", "Gwiazdka, gdy obrót poniżej", [(v, f"{v:g} Div") for v in (.1, .3, 1.0, 3.0)])]),
-            (1, "Zachowanie", [
+            ("Zachowanie", [
                 on("hide_covered", "Chowaj pod innymi oknami", "gdy na przykład przeglądarka zasłoni grę"),
                 on("news", "Powiadamiaj o nowej wersji", f"sprawdza co {NEWS_MIN} minut"),
                 on("with_game", "Włączaj razem z grą", "i wyłączaj, gdy zamkniesz Path of Exile 2")]),
-            (1, "Pasek i alarm", [
+            ("Paski i alarm", [
                 pick("bar_short", "Paski zarobku i doświadczenia", [(False, "pełny"), (True, "krótki")]),
                 pick("hud_place", "Miejsce paska zarobku", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
                 pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
                 pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
-        ], [("Runy do omijania", "runes", False), ("Ranking", "ranking", False), ("Charmy", "charmstats", False), ("Zarobek po dniach", "days", False),
-            ("Strona programu", "page", False), ("Zamknij", "close", True)], self.hot, self.ov.update_button())
+        ], self.tab, [("Runy do omijania", "runes"), ("Ranking", "ranking"), ("Charmy", "charmstats"), ("Zarobek po dniach", "days"),
+            ("Strona programu", "page")], self.hot, self.ov.update_button())
         return im
 
-    late = None
+    late, tab = None, 0
 
     def paint(self, *_):
         self.late = None
@@ -1239,6 +1238,9 @@ class SettingsMenu(RuneMenu):
         ov = self.ov
         if key == "close":
             self.close()
+        elif key == "tab":
+            self.tab = val
+            self.paint()
         elif key == "update":
             ov.update()
             self.paint()

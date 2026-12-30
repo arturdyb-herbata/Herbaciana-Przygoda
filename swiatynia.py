@@ -1483,7 +1483,7 @@ def draw(b, p, width, k, now=None):
             place(w.label([("text", text, (255, 150, 130) if stay else w.GREEN)], color, k, h=36), x, y + under(f))
     for i in p.bad:
         place(w.frame(k, 126, 108, (240, 86, 66)), *at(i))
-    rows, gold, grey, red = [], (255, 207, 131), (132, 148, 170), (240, 86, 66)
+    rows, gold, grey, red = [], w.GOLD_LINE, w.SIDE, (240, 86, 66)
     if p.wait:
         rows.append([("num", "!", red), ("W tym runie nie zrobisz Atziri", (255, 150, 130), "l"), ("nie łącz klucza", (255, 150, 130), "l")])
     if p.reward is not None:
@@ -1556,7 +1556,7 @@ def draw(b, p, width, k, now=None):
             "działa: więcej Lineage" if on else
             "brak drogi do niego" if n >= FAR else f"więcej Lineage, brakuje {cells_pl(n)}", w.GREEN, "l")])
     if p.keep is not None:
-        rows.append([("num", "–", (132, 148, 170)), ("Sacrifice Room", w.MUTED, "l"), ("nie używaj, nie skróci drogi", w.MUTED, "l")])
+        rows.append([("num", "–", w.SIDE), ("Sacrifice Room", w.MUTED, "l"), ("nie używaj, nie skróci drogi", w.MUTED, "l")])
     note = p.note
     if b.medals and p.reward is None and not any(c >= len(b.cards) for c, _ in p.steps):
         tip = None if p.done else "Innych medalionów nie ruszaj." if p.roll is not None else "Resztę medalionów zostaw na później." if p.burn or p.use else "Medaliony zostaw na później."
