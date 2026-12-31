@@ -470,6 +470,21 @@ class Tabs:
 
 
 # ---------- icons (only for free slots and as a second check of the tab) ----------
+def fetch(folder, name, url, agent):
+    """The picture of an item: from the folder, or once from poe.ninja. Returns the path."""
+    path = os.path.join(folder, re.sub(r"[^A-Za-z0-9]+", "_", name) + ".webp")
+    if not os.path.exists(path):
+        os.makedirs(folder, exist_ok=True)
+        req = urllib.request.Request(url, headers=agent)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            data = r.read()
+        tmp = f"{path}.{threading.get_ident()}.tmp"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    return path
+
+
 class Icons:
     """Item pictures are downloaded once from poe.ninja to the folder "ikony"."""
     def __init__(self, folder, agent):
@@ -494,15 +509,8 @@ class Icons:
             name, url = item
             if name in self.img or not url.startswith("https://"):
                 return
-            path = os.path.join(self.folder, re.sub(r"[^A-Za-z0-9]+", "_", name) + ".webp")
             try:
-                if not os.path.exists(path):
-                    req = urllib.request.Request(url, headers=self.agent)
-                    with urllib.request.urlopen(req, timeout=15) as r:
-                        data = r.read()
-                    with open(path + ".tmp", "wb") as f:
-                        f.write(data)
-                    os.replace(path + ".tmp", path)
+                path = fetch(self.folder, name, url, self.agent)
                 a = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
                 if a is None or a.ndim != 3:
                     os.remove(path)

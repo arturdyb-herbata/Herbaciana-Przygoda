@@ -386,12 +386,14 @@ class Xp:
                 self.alive, self.played, self.gains = d["alive"], d["played"], [tuple(g) for g in d["gains"]]
                 self.begin, self.top, self.prev, self.run = d["begin"], d["top"], d.get("prev"), d.get("run", 0.0)
                 self.maps, self.map, self.mark = d.get("maps") or [], d.get("map"), d.get("mark", 0.0)
+                self.total = d.get("total", 0.0)
         except Exception:
             pass
         self.saved, self.started = 0.0, False
 
     def new(self):
         self.idle, self.mark = 0.0, 0.0          # counted seconds since the last gain; where the pace now begins
+        self.total = 0.0                         # the whole session: parts of a level gained, less what a death took
         self.played, self.gains = 0.0, []        # seconds of play; [(when, part of a level, experience)]
         self.begin = self.top = self.ref = None  # the bar when this map began, the highest before a death, now
         self.prev, self.run = None, 0.0          # where the map before began; what this one gave so far (part of a level)
@@ -407,7 +409,7 @@ class Xp:
         with self.lock:
             d = {"ver": 2, "me": self.me, "chars": self.chars, "alive": self.alive, "played": self.played, "gains": self.gains[-400:],
                  "begin": self.begin, "top": self.top, "prev": self.prev, "run": self.run,
-                 "maps": self.maps, "map": self.map, "mark": self.mark}
+                 "maps": self.maps, "map": self.map, "mark": self.mark, "total": self.total}
         try:
             with open(self.path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(d, f, ensure_ascii=False)
@@ -526,6 +528,7 @@ class Xp:
 
     def gain(self, part, xp):
         self.gains.append((self.played, part, xp or 0))
+        self.total += part
         self.still, self.idle, self.fed = 0.0, 0.0, self.alive
         if self.map and self.map["open"]:
             self.map["part"] += part
@@ -653,6 +656,7 @@ class Xp:
                 self.died = now
                 break
             if now - self.died < 180:
+                self.total += d
                 self.hurt, self.ref, self.odd, self.died = now, p, None, 0.0
                 self.begin = min(self.begin, p)
                 self.prev = min(self.prev, self.begin)

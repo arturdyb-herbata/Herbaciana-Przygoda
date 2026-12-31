@@ -4,6 +4,7 @@
 # cienką ciemną obwódkę: dzięki niej krawędzie wyglądają równo na każdym tle.
 
 import functools
+import random
 import math
 import os
 
@@ -560,27 +561,8 @@ def rune_tile(shape, size, ink, on=False, hot=False, seed=0, light=False, good=F
 
 
 # rune menu: sizes at game height 1440
-CELL_W, CELL_H, TILE, COLS = 96, 108, 76, 11
-PAD, HEAD, INFO, FOOT = 34, 100, 74, 70
+CELL_W, CELL_H, TILE = 96, 108, 76
 RARE_INK, DARK_INK, GOLD_INK, WHITE_INK = (92, 40, 150), (35, 25, 20), (176, 116, 0), (252, 252, 255)
-
-
-def menu_size(n, k):
-    rows = (n + COLS - 1) // COLS
-    return round((2 * PAD + COLS * CELL_W) * k), round((HEAD + rows * CELL_H + INFO + FOOT) * k)
-
-
-def menu_back(n, k):
-    """Empty rune window: title, lines, place for the runes."""
-    W, H = menu_size(n, k)
-    im = plate(W, H, GOLD_LINE, round(16 * k), 1.8)
-    bag = round(58 * k)
-    im.alpha_composite(icon("torebka", bag), (round(PAD * k), round(17 * k)))
-    x = (PAD + 72) * k
-    write(im, x, 36 * k, "Runy do omijania", "h", round(31 * k), GOLD)
-    write(im, x, 67 * k, "Kliknij runy, które mam zaznaczać: złe na czerwono, dobre na zielono", "r", round(20 * k), MUTED)
-    rule(im, PAD * k, W - PAD * k, (HEAD - 8) * k, k)
-    return hard(im)
 
 
 def menu_cell(name, shape, kind, k, on, hot, seed, good=False):
@@ -603,20 +585,6 @@ def menu_cell(name, shape, kind, k, on, hot, seed, good=False):
     px = round(16 * k)
     color = (GOOD if good else (255, 150, 130)) if on else GOLD if hot else CREAM
     write(im, (w - width(name, "b", px)) / 2, (TILE + 19) * k, name, "b", px, color)
-    return im
-
-
-def menu_info(n, k, name=None, text=None, on=False, good=False):
-    """Line under the runes: what the rune under the mouse does."""
-    W = menu_size(n, k)[0] - round(2 * PAD * k)
-    H = round((INFO - 18) * k)
-    im = plate(W, H, LINE, round(9 * k), 1, None, RAISED)
-    x, cy, px = round(18 * k), H / 2, round(21 * k)
-    if name:
-        x = write(im, x, cy, name, "b", px, (GOOD if good else (255, 150, 130)) if on else GOLD) + 12 * k
-        write(im, x, cy, text, "r", px, CREAM)
-    else:
-        write(im, x, cy, "Najedź na runę, żeby zobaczyć, co daje potworom", "r", px, MUTED)
     return im
 
 
@@ -743,68 +711,361 @@ def switch(on, k):
     return z.resize((w, h), Image.LANCZOS)
 
 
-def settings_window(k, sub_, groups, tab, buttons, hot=None, corner=None):
-    """One group at a time, their names on the left.
-    groups: [(title, [("on", key, name, info, value) or ("pick", key, name, [(value, text)], value)])],
-    buttons: [(text, action)], corner: (text, main?) of the update. Returns (picture, [((x0, y0, x1, y1), key, value)])."""
-    W0, SIDEBAR, X, TOP = 880, 250, 286, 104
-    tall = lambda items: sum(76 if i[0] == "on" else 92 for i in items)
-    H0 = TOP + max(max(tall(i) for _, i in groups), 48 * len(groups) + 38 * len(buttons) + 20) + 80
-    W, H, zones = round(W0 * k), round(H0 * k), []
-    im = plate(W, H, GOLD_LINE, round(8 * k))
-    d = ImageDraw.Draw(im)
+# ---------- the window: names on the left, one page on the right ----------
+WIN_W, WIN_H, NAV, LEFT, RIGHT = 1180, 740, 236, 262, 1154       # at game height 1440
+RUNE_COLS = 9
+SIGNS = {                                                   # small line drawings on a 24 x 24 grid
+    "session": ["3,3 10,3 10,10 3,10 3,3", "14,3 21,3 21,10 14,10 14,3", "3,14 10,14 10,21 3,21 3,14", "14,14 21,14 21,21 14,21 14,14"],
+    "money": ["3,4 3,20 21,20", "6,15 11,9 15,12 21,4"], "days": ["3,5 21,5 21,21 3,21 3,5", "3,10 21,10", "8,3 8,7", "16,3 16,7"],
+    "ranking": ["7,3 17,3 17,9 15,13 12,14 9,13 7,9 7,3", "7,5 3,5 4,10 8,11", "17,5 21,5 20,10 16,11", "12,14 12,20", "7,21 17,21"],
+    "history": ["12,3 18,5 21,12 18,19 12,21 6,19 3,12 6,5 12,3", "12,7 12,13 16,15"], "xp": ["3,13 12,4 21,13", "3,21 12,12 21,21"],
+    "charms": ["12,2 15,9 22,12 15,15 12,22 9,15 2,12 9,9 12,2"], "runes": ["12,2 20,12 12,22 4,12 12,2", "12,8 12,16", "9,12 15,12"],
+    "settings": ["3,6 21,6", "3,12 21,12", "3,18 21,18", "15,4 15,8", "8,10 8,14", "17,16 17,20"], "page": ["7,17 18,6", "9,6 18,6 18,15"]}
 
-    def area(x0, y0, x1, y1, key, value):
-        zones.append((tuple(round(v * k) for v in (x0, y0, x1, y1)), key, value))
-        return hot == (key, value)
-    im.alpha_composite(icon("torebka", round(44 * k)), (round(24 * k), round(26 * k)))
-    write(im, 78 * k, 40 * k, "Ustawienia", "b", round(26 * k), CREAM)
-    write(im, 78 * k, 65 * k, sub_, "r", round(17 * k), MUTED)
-    d.line((round(SIDEBAR * k), round(8 * k), round(SIDEBAR * k), H - 4), fill=BORDER + (255,), width=max(1, round(1.2 * k)))
-    y = 122
-    for i, (title, _) in enumerate(groups):
-        over = area(4, y - 23, SIDEBAR - 1, y + 23, "tab", i)
-        if i == tab:
-            d.rectangle((3, round((y - 23) * k), round(SIDEBAR * k) - 1, round((y + 23) * k)), fill=HOVER + (255,))
-            d.rectangle((3, round((y - 23) * k), 3 + round(4 * k), round((y + 23) * k)), fill=GOLD_LINE + (255,))
-        write(im, 28 * k, y * k, title, "b", round(20 * k), CREAM if i == tab else GOLD if over else MUTED)
-        y += 48
-    rule(im, 24 * k, (SIDEBAR - 24) * k, (y - 10) * k, k)
-    y += 20
-    for text, act in buttons:
-        over = area(4, y - 18, SIDEBAR - 1, y + 18, act, None)
-        write(im, 28 * k, y * k, text, "r", round(19 * k), GOLD if over else CREAM)
-        y += 38
-    title, items = groups[tab]
-    write(im, X * k, 48 * k, title, "b", round(26 * k), CREAM)
-    y = TOP
-    for n, (kind, key, name, info, value) in enumerate(items):
-        write(im, X * k, y * k, name, "b", round(22 * k), CREAM)
-        if kind == "on":
-            over = area(X - 12, y - 22, W0 - 24, y + 45, key, not value)
-            write(im, X * k, (y + 24) * k, info, "r", round(18 * k), CREAM if over else MUTED)
-            im.alpha_composite(switch(value, k), (round((W0 - 88) * k), round((y - 3) * k)))
-            y += 76
+
+@functools.lru_cache(maxsize=200)
+def sign(kind, size, color):
+    im = Image.new("RGBA", (size * SS, size * SS), color + (0,))
+    d, q = ImageDraw.Draw(im), size * SS / 24
+    for line in SIGNS[kind]:
+        d.line([tuple(float(v) * q for v in p.split(",")) for p in line.split()], fill=color + (255,), width=round(1.9 * q), joint="curve")
+    return im.resize((size, size), Image.LANCZOS)
+
+
+@functools.lru_cache(maxsize=4)
+def scenery(w, h, r):
+    """Evening over a forest: the background of the big number on the first page."""
+    n, rnd = 2, random.Random(7)
+    W, H = w * n, h * n
+    im = Image.new("RGB", (W, H), RAISED)
+    d, q = ImageDraw.Draw(im), H / 380
+    for x in range(W):                                          # the sky, warmer to the right
+        t = max(0.0, (x / W - .4) / .6)
+        d.line((x, 0, x, H), fill=tuple(round(a + (b - a) * t) for a, b in zip(RAISED, (78, 61, 38))))
+    for _ in range(60):
+        x, y, s = W * (.45 + .55 * rnd.random()), H * .55 * rnd.random(), rnd.random() * 2 * q
+        d.ellipse((x - s, y - s, x + s, y + s), fill=GOLD)
+    cx, cy = W * .82, H * .40
+    for s in (45, 68, 96):
+        d.ellipse((cx - s * 2 * q, cy - s * 2 * q, cx + s * 2 * q, cy + s * 2 * q), outline=(112, 88, 54), width=2)
+    d.ellipse((cx - 66 * q, cy - 66 * q, cx + 66 * q, cy + 66 * q), fill=GOLD)
+    for j, col in enumerate(((58, 48, 38), (43, 38, 32), (27, 26, 26))):
+        hill = [(x, H * (.60 + .14 * j) + q * (36 * math.sin(x / q / 104 + j * 2) + 16 * math.cos(x / q / 42 + j))) for x in range(0, W + 9, 8)]
+        for x, y in hill:
+            if j and rnd.random() > .3:
+                t = q * (rnd.random() * 52 + 12) * (1.5 if j == 2 else .7)
+                d.polygon([(x, y - t), (x - t * .2, y + 16 * q), (x + t * .2, y + 16 * q)], fill=col)
+        d.polygon([(0, H)] + hill + [(W, H)], fill=col)
+    fade = Image.new("L", (W, 1))
+    fade.putdata([round(255 * max(0.0, min(1.0, 1 - (x / W - .42) / .3))) for x in range(W)])
+    im.paste(RAISED, (0, 0), fade.resize((W, H)))
+    mask = Image.new("L", (W, H))
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, W - 1, H - 1), r * n, fill=255)
+    im.putalpha(mask)
+    return im.resize((w, h), Image.LANCZOS)
+
+
+def short(text, kind, px, room):
+    """The text, cut with dots when there is no room for it."""
+    if width(text, kind, px) <= room:
+        return text
+    while text and width(text + "...", kind, px) > room:
+        text = text[:-1]
+    return text.rstrip() + "..."
+
+
+class Window:
+    """The frame with the names of the pages. All places are given for game height 1440; `zones` collects what can be
+    clicked: ((x0, y0, x1, y1), key, value)."""
+    def __init__(self, k, sub_, nav, page, title, hot=None, update=("Sprawdź aktualizację", False)):
+        """nav: [(heading,) or (page, text)]"""
+        self.k, self.hot, self.zones = k, hot, []
+        im = self.im = plate(self.p(WIN_W), self.p(WIN_H), GOLD_LINE, self.p(8))
+        self.d = ImageDraw.Draw(im)
+        self.pic(icon("torebka", self.p(44)), 22, 24)
+        for y, t, px, c in ((34, "Herbaciana", 21, GOLD), (55, "Przygoda", 21, GOLD), (76, sub_, 16, MUTED)):
+            self.text(74, y, t, "r" if px == 16 else "b", px, c)
+        self.d.line((self.p(NAV), self.p(8), self.p(NAV), im.height - 4), fill=BORDER + (255,), width=max(1, self.p(1.2)))
+        y = 122
+        for key, *text in nav:
+            if not text:
+                self.text(28, y - 2, key, "b", 14, GREY)
+                y += 32
+                continue
+            now, over = key == page, self.area(4, y - 19, NAV - 1, y + 19, "page", key)
+            if now:
+                self.d.rectangle((3, self.p(y - 19), self.p(NAV) - 1, self.p(y + 19)), fill=HOVER + (255,))
+                self.d.rectangle((3, self.p(y - 19), 3 + self.p(4), self.p(y + 19)), fill=GOLD_LINE + (255,))
+            col = CREAM if now else GOLD if over else (195, 200, 208)
+            self.pic(sign(key, self.p(20), GOLD if now or over else MUTED), 26, y - 10)
+            self.text(56, y, text[0], "b" if now else "r", 19, col)
+            y += 38
+        self.button(10, WIN_H - 62, update[0], "update", None, update[1])
+        self.text(LEFT, 46, title, "b", 28, CREAM)
+        self.button(RIGHT, WIN_H - 62, "Zamknij", "close", None, True, right=True)
+
+    def p(self, v):
+        return round(v * self.k)
+
+    def pic(self, im, x, y):
+        self.im.alpha_composite(im, (self.p(x), self.p(y)))
+
+    def wide(self, text, kind, px):
+        return width(text, kind, self.p(px)) / self.k
+
+    def text(self, x, y, text, kind, px, color, right=False):
+        """Returns where the text ends (or begins, when x is its right edge)."""
+        if right:
+            x -= self.wide(text, kind, px)
+        end = write(self.im, x * self.k, y * self.k, text, kind, self.p(px), color) / self.k
+        return x if right else end
+
+    def area(self, x0, y0, x1, y1, key, value):
+        self.zones.append((tuple(self.p(v) for v in (x0, y0, x1, y1)), key, value))
+        return self.hot == (key, value)
+
+    def button(self, x, y, text, key, value, main=False, right=False):
+        b = button(text, self.k, main, self.hot == (key, value))
+        x0, y0 = self.p(x) - (b.width if right else 0), self.p(y)
+        self.im.alpha_composite(b, (x0, y0))
+        self.zones.append(((x0, y0, x0 + b.width, y0 + b.height), key, value))
+        return x0 / self.k
+
+    def box(self, x0, y0, x1, y1, title=None, over=False):
+        self.im.alpha_composite(plate(self.p(x1) - self.p(x0), self.p(y1) - self.p(y0), OFF if over else BORDER, self.p(8), top=HOVER if over else RAISED),
+                                (self.p(x0), self.p(y0)))
+        if title:
+            self.text(x0 + 20, y0 + 28, title, "b", 21, GOLD)
+
+    def line(self, x0, x1, y):
+        rule(self.im, x0 * self.k, x1 * self.k, y * self.k, self.k)
+
+    def divine(self, x, y, size=24):
+        self.pic(icon("divine", self.p(size)), x, y - size / 2)
+        return x + size
+
+    def table(self, x0, y, x1, rows, lh=40, best=None, px=20, spread=70):
+        """Rows of columns as in panel()."""
+        wide = lambda c: 24 if c[0] == "icon" else 29 if c[0] == "num" else self.wide(c[0], "b", px)
+        n = max((len(r) for r in rows), default=0)
+        ws = [max(wide(r[i]) for r in rows if len(r) > i) for i in range(n)]
+        while sum(ws) + 12 * (n - 1) > x1 - x0 and n:             # a long name gives way
+            i = ws.index(max(ws))
+            ws[i] -= 4
+        num = bool(rows) and rows[0][0][0] == "num"                # the number stands close to its name
+        pics = sum(c[0] == "icon" for c in rows[0]) if rows else 0
+        gap = min(spread, (x1 - x0 - sum(ws) - 14 * num - 6 * pics) / max(1, n - 1 - num - pics))
+        for j, r in enumerate(rows):
+            if j == best:
+                z = Image.new("L", self.im.size)
+                ImageDraw.Draw(z).rounded_rectangle(tuple(self.p(v) for v in (x0 - 10, y - lh * .44, x1 + 10, y + lh * .44)), self.p(7), fill=44)
+                self.im.paste(GREEN, (0, 0), z)
+            x = x0
+            for i, c in enumerate(r):
+                if c[0] == "icon":
+                    self.pic(icon(c[1], self.p(24)), x, y - 12)
+                elif c[0] == "num":
+                    badge(self.im, (x + 14) * self.k, y * self.k, c[1], self.p(16), c[2], RAISED)
+                elif c[0]:
+                    t = short(c[0], "b", self.p(px), (ws[i] + 1) * self.k)
+                    self.text(x + ws[i] if c[2] == "r" else x, y, t, "b", px, c[1], right=c[2] == "r")
+                near = i + 1 < len(r) and r[i + 1][0] == "icon"          # the picture of a currency stands by its number
+                x += ws[i] + (6 if near else 14 if c[0] == "num" else gap)
+            if j < len(rows) - 1 and j != best and j + 1 != best:
+                self.line(x0, x1, y + lh / 2)
+            y += lh
+        return y
+
+    def chart(self, x0, x1, low, tall, days):
+        """days: [(name, number, text)], today is the last"""
+        most, step = max([v for _, v, _ in days] + [.1]), (x1 - x0) / max(1, len(days))
+        half = min(34, step * .36)
+        for i, (name, v, text) in enumerate(days):
+            now, cx = i == len(days) - 1, x0 + step * (i + .5)
+            h = max(3, tall * max(0.0, v) / most)
+            self.d.rounded_rectangle((self.p(cx - half), self.p(low - 26 - h), self.p(cx + half), self.p(low - 26)), self.p(4) if h > 9 else 0,
+                                     fill=(GOLD_LINE if now else (107, 91, 63)) + (255,), corners=(True, True, False, False))
+            for t, y, px in ((text, low - 40 - h, 17), (name, low - 8, 16)):
+                kind = "b" if now else "r"
+                self.text(cx - self.wide(t, kind, px) / 2, y, t, kind, px, CREAM if now else MUTED)
+
+    def note(self, text):
+        self.text(LEFT, WIN_H - 40, short(text, "r", self.p(18), 600 * self.k), "r", 18, MUTED)
+
+    # ---------- pages ----------
+    def session(self, big, facts, best, days, week, note, state, clock, tiles):
+        """big: (text above, number or None, colour); facts: [(value, divine?, name)]; best: [(reward, value, day, picture)];
+        tiles: [(page, text, keys)]"""
+        x = self.text(RIGHT, 46, clock, "r", 18, MUTED, right=True) - 18
+        w = self.wide(state[0], "b", 17) + 44
+        self.box(x - w, 30, x, 62)
+        self.d.ellipse(tuple(self.p(v) for v in (x - w + 14, 42, x - w + 22, 50)), fill=state[1] + (255,))
+        self.text(x - w + 30, 46, state[0], "b", 17, state[1])
+        self.pic(scenery(self.p(RIGHT) - self.p(LEFT), self.p(268) - self.p(80), self.p(8)), LEFT, 80)
+        text, number, color = big
+        if number is None:
+            self.text(LEFT + 24, 150, text, "b", 23, CREAM)
         else:
-            q = X
-            for v, text in info:
-                on, px = v == value, round(20 * k)
-                w = width(text, "b", px) / k + 30
-                over = area(q, y + 18, q + w, y + 54, key, v)
-                b = plate(round(w * k), round(36 * k), GOLD_LINE if on else OFF if over else BORDER, round(7 * k), top=(72, 54, 26) if on else HOVER if over else RAISED)
-                write(b, 15 * k, b.height / 2, text, "b", px, GOLD if on else CREAM if over else MUTED)
-                im.alpha_composite(b, (round(q * k), round((y + 18) * k)))
-                q += w + 8
-            y += 92
-        if n < len(items) - 1:
-            rule(im, X * k, (W0 - 36) * k, (y - 28) * k, k)
-    t = round((H0 - 62) * k)
-    b = button("Zamknij", k, True, hot == ("close", None))
-    x = W - round(36 * k) - b.width
-    im.alpha_composite(b, (x, t))
-    zones.append(((x, t, x + b.width, t + b.height), "close", None))
-    if corner:
-        b, x = button(corner[0], k, corner[1], hot == ("update", None)), round(X * k)
-        im.alpha_composite(b, (x, t))
-        zones.append(((x, t, x + b.width, t + b.height), "update", None))
-    return hard(im), zones
+            self.text(LEFT + 24, 108, text, "r", 19, MUTED)
+            self.divine(self.text(LEFT + 24, 155, number, "b", 54, color) + 10, 155, 46)
+        x = LEFT + 24
+        for value, div, name in facts:
+            e = self.text(x, 212, value, "b", 24, CREAM)
+            if div:
+                e = self.divine(e + 5, 212)
+            x = max(e, self.text(x, 239, name, "r", 17, (182, 188, 198))) + 34
+        mid, top, low = LEFT + 446, 284, 576
+        for x0, x1, title, page in ((LEFT, mid - 8, "Najlepsze nagrody z ekspedycji", "ranking"), (mid + 8, RIGHT, "Ostatnie 7 dni", "days")):
+            self.box(x0, top, x1, low, title)
+            w = self.wide("więcej", "b", 17)
+            over = self.area(x1 - w - 30, top + 10, x1 - 8, top + 46, "page", page + "+")
+            self.text(x1 - 20, top + 28, "więcej", "b", 17, GOLD if over else MUTED, right=True)
+        for i, (name, value, day, im) in enumerate(best[:4]):
+            y = top + 78 + i * 57
+            badge(self.im, (LEFT + 35) * self.k, y * self.k, str(i + 1), self.p(16), GREEN if i == 0 else GOLD_LINE, RAISED)
+            self.divine(mid - 52, y)
+            end = self.text(mid - 58, y, value, "b", 20, GREEN if i == 0 else CREAM, right=True)
+            self.item(im, LEFT + 58, y, 32)
+            x = self.text(LEFT + 100, y, short(name, "b", self.p(20), (end - LEFT - 110) * self.k), "b", 20, CREAM) + 9
+            if x + self.wide(day, "r", 16) + 8 < end:
+                self.text(x, y, day, "r", 16, MUTED)
+            if i < min(4, len(best)) - 1:
+                self.line(LEFT + 20, mid - 28, y + 28)
+        if not best:
+            self.text(LEFT + 20, top + 78, "Jeszcze nic w historii.", "r", 19, MUTED)
+        self.divine(self.text(mid + 28 + self.wide("Ostatnie 7 dni", "b", 21) + 16, top + 28, week, "b", 21, CREAM) + 5, top + 28)
+        self.chart(mid + 20, RIGHT - 12, low - 12, 150, days)
+        w = (RIGHT - LEFT - 32) / 3
+        for i, (page, text, keys) in enumerate(tiles):
+            x = LEFT + i * (w + 16)
+            over = self.area(x, 592, x + w, 656, "page", page + "+")
+            self.box(x, 592, x + w, 656, over=over)
+            self.pic(sign(page, self.p(22), GOLD), x + 20, 613)
+            self.text(x + 56, 624, text, "b", 20, GOLD if over else CREAM)
+            self.text(x + w - 18, 624, keys, "r", 16, MUTED, right=True)
+        self.note(note)
+
+    def rows(self, rows, note="", best=None, empty="", lh=40, top=80, title=None, spread=70):
+        """One box with a table."""
+        low = top + (54 if title else 18) + lh * max(1, len(rows)) + 14
+        self.box(LEFT, top, RIGHT, low, title)
+        y = top + (54 if title else 18) + lh / 2
+        if rows:
+            self.table(LEFT + 24, y, RIGHT - 24, rows, lh, best, spread=spread)
+        else:
+            self.text(LEFT + 24, y, empty, "r", 20, CREAM)
+        self.note(note)
+        return low
+
+    def chip(self, text):
+        """The shortcut of this page, in the corner."""
+        w = self.wide(text, "b", 16) + 28
+        self.box(RIGHT - w, 30, RIGHT, 62)
+        self.text(RIGHT - w + 14, 46, text, "b", 16, MUTED)
+
+    def item(self, im, x, y, size=34):
+        """Picture of an item in the middle of its place; nothing when we do not have it (yet)."""
+        if im:
+            q = self.p(size) / max(im.size)
+            im = im.resize((max(1, round(im.width * q)), max(1, round(im.height * q))), Image.LANCZOS)
+            self.im.alpha_composite(im, (round((x + size / 2) * self.k - im.width / 2), round(y * self.k - im.height / 2)))
+
+    def rewards(self, rows, note, empty, numbers=True):
+        """rows: [(picture, reward, value, when)]; the values stand in one column on the right."""
+        lh = 48 if numbers else 41
+        self.box(LEFT, 80, RIGHT, 80 + 24 + lh * max(1, len(rows)))
+        if not rows:
+            self.text(LEFT + 24, 80 + 12 + lh / 2, empty, "r", 20, CREAM)
+        for i, (im, name, value, when) in enumerate(rows):
+            y, best = 80 + 12 + lh * (i + .5), numbers and i == 0
+            x = LEFT + 22
+            if numbers:
+                badge(self.im, (x + 14) * self.k, y * self.k, str(i + 1), self.p(16), GREEN if best else GOLD_LINE, RAISED)
+                x += 44
+            self.item(im, x, y)
+            self.divine(RIGHT - 46, y)
+            end = self.text(RIGHT - 53, y, value, "b", 21, GREEN if best else CREAM, right=True)
+            x = self.text(x + 48, y, short(name, "b", self.p(21), (end - x - 220) * self.k), "b", 21, CREAM) + 22
+            self.text(x, y, when, "r", 17, MUTED)
+            if i < len(rows) - 1:
+                self.line(LEFT + 22, RIGHT - 22, y + lh / 2)
+        self.note(note)
+
+    def reset(self, text, ask):
+        """ask: the second click does it."""
+        self.button(RIGHT - 122, WIN_H - 62, "Tak, wyzeruj" if ask else text, "reset", None, ask, right=True)
+
+    def bar(self, y, share, gain=0.0):
+        """Progress of a level; gain: the green end."""
+        x0, x1 = LEFT + 24, RIGHT - 24
+        w = x1 - x0
+        for a, b, c in ((0, 1, OFF), (0, share, GOLD_LINE), (max(0, share - gain), share, GREEN)):
+            if b > a:
+                self.d.rounded_rectangle((self.p(x0 + w * a), self.p(y), self.p(x0 + w * b), self.p(y + 14)), self.p(4), fill=c + (255,))
+
+    def runes(self, names, cell, info, count):
+        """cell(name, scale) draws one rune; info: (name, text, marked, good) of the one under the mouse, or None."""
+        self.text(LEFT, 84, "Kliknij runy, które mam zaznaczać: złe na czerwono, dobre na zielono", "r", 19, MUTED)
+        for i, n in enumerate(names):
+            x, y = LEFT + 10 + i % RUNE_COLS * CELL_W, 108 + i // RUNE_COLS * CELL_H
+            self.area(x, y, x + CELL_W, y + CELL_H, "rune", n)
+            self.pic(cell(n), x, y)
+        self.box(LEFT, 552, RIGHT, 604)
+        if info:
+            name, text, on, good = info
+            x = self.text(LEFT + 18, 578, name, "b", 21, (GOOD if good else (255, 150, 130)) if on else GOLD) + 12
+            self.text(x, 578, short(text, "r", self.p(20), (RIGHT - 18 - x) * self.k), "r", 20, CREAM)
+        else:
+            self.text(LEFT + 18, 578, "Najedź na runę, żeby zobaczyć, co daje potworom", "r", 20, MUTED)
+        self.pic(menu_count(count[0], self.k, count[1]), LEFT, 618)
+        self.button(RIGHT, 618, "Odznacz wszystkie", "rune_clear", None, right=True)
+
+    def settings(self, groups, tab):
+        """groups: [(title, [("on", key, name, info, value), ("pick", key, name, [(value, text)], value), ("key", action,
+        name, keys, waiting?) or ("reset", key, text, remark, None)])], one at a time, their names above."""
+        x = LEFT
+        for i, (title, _) in enumerate(groups):
+            w = self.wide(title, "b", 19) + 32
+            over = self.area(x, 76, x + w, 114, "tab", i)
+            if i == tab:
+                self.im.alpha_composite(plate(self.p(w), self.p(38), BORDER, self.p(7), top=HOVER), (self.p(x), self.p(76)))
+                self.d.rectangle((self.p(x + 10), self.p(111), self.p(x + w - 10), self.p(113)), fill=GOLD_LINE + (255,))
+            self.text(x + 16, 95, title, "b", 19, CREAM if i == tab else GOLD if over else MUTED)
+            x += w + 6
+        X, R, items = LEFT + 24, RIGHT - 24, groups[tab][1]
+        tall = {"on": 76, "pick": 92, "key": 49, "reset": 62}
+        self.box(LEFT, 128, RIGHT, 128 + 22 + sum(tall[i[0]] for i in items))
+        y = 128
+        for n, (kind, key, name, info, value) in enumerate(items):
+            if kind == "key":
+                t, c = "naciśnij nowy skrót..." if value else info, y + 34
+                w = max(150, self.wide(t, "b", 19) + 30)
+                over = self.area(R - w, c - 19, R, c + 19, "key", key)
+                self.im.alpha_composite(plate(self.p(w), self.p(38), GOLD_LINE if value else OFF if over else BORDER, self.p(7),
+                                              top=(72, 54, 26) if value else HOVER if over else INK), (self.p(R - w), self.p(c - 19)))
+                self.text(R - w / 2 - self.wide(t, "b", 19) / 2, c, t, "b", 19, GOLD if value or over else CREAM)
+                self.text(X, c, name, "b", 20, CREAM)
+            elif kind == "reset":
+                self.button(R, y + 18, name, key, None, right=True)
+                self.text(X, y + 39, info or "Kliknij skrót, żeby go zmienić.", "r", 18, GOLD if info else MUTED)
+            elif kind == "on":
+                over = self.area(X - 12, y + 12, R + 12, y + 84, key, not value)
+                self.text(X, y + 36, name, "b", 22, CREAM)
+                self.text(X, y + 61, info, "r", 18, CREAM if over else MUTED)
+                self.pic(switch(value, self.k), R - 52, y + 34)
+            else:
+                self.text(X, y + 34, name, "b", 22, CREAM)
+                q = X
+                for v, text in info:
+                    on, w = v == value, self.wide(text, "b", 20) + 30
+                    over = self.area(q, y + 53, q + w, y + 89, key, v)
+                    self.im.alpha_composite(plate(self.p(w), self.p(36), GOLD_LINE if on else OFF if over else BORDER, self.p(7),
+                                                  top=(72, 54, 26) if on else HOVER if over else INK), (self.p(q), self.p(y + 53)))
+                    self.text(q + 15, y + 71, text, "b", 20, GOLD if on else CREAM if over else MUTED)
+                    q += w + 8
+            y += tall[kind]
+            if n < len(items) - 1 and kind in ("on", "pick"):
+                self.line(X, R, y + 11)
+
+    def done(self):
+        return hard(self.im), self.zones

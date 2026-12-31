@@ -44,18 +44,20 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.48"
+VERSION = "1.9.49"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
 # ===== USTAWIENIA =====
 LEAGUE = "Conquerors of Wraeclast"
+# Skróty domyślne; własne ustawiasz w oknie ustawień, zakładka „Klawisze”
 HOTKEY = "f7"              # pokaż / ukryj ceny ręcznie
 TRADE_HOTKEY = "ctrl+f7"   # otwórz trade dla najlepszej nagrody z ostatniego okna
 RUNES_HOTKEY = "shift+f7"  # menu: runy do omijania
 SETTINGS_HOTKEY = "shift+f8"   # okno ustawień
 MONEY_HOTKEY = "alt+["      # zarobek i licznik Expedition
 DAYS_HOTKEY = "alt+]"      # zarobek dzień po dniu
+SESSION_HOTKEY = "alt+\\"   # przegląd sesji w jednym oknie
 STATS_HOTKEY = "alt+f7"    # pokaż ranking 5 najlepszych nagród
 AUTO_DETECT = True         # sam wykrywaj okno nagród (False = tylko klawisz)
 LEFT = 0.42                # nagrody otwierają się z lewej: tyle szerokości gry wystarczy sprawdzać
@@ -91,6 +93,7 @@ DEFAULTS = {
     "with_game": False,     # włączaj i wyłączaj program razem z grą
     "ver": 2,               # wersja ustawień (nie zmieniaj)
     "avoid": ["Bloodletting"],  # runy do omijania (menu Shift+F7)
+    "keys": {},             # własne skróty: {"settings": "alt+."}
     "today_reset": "",      # od kiedy liczyć "Dziś" (ustawia reset licznika)
 }
 # ======================
@@ -193,6 +196,7 @@ class Prices:
         self.trend = {}        # lower name -> % change in last day
         self.ids = {}          # lower name -> exchange id (for trade link)
         self.pics = {}         # display name -> picture address (free slots in the stash)
+        self.art = {}          # lower name -> picture address, gems too (lists of rewards)
         self.ex_rate = 0.0     # exalted per divine
         self.chaos_rate = 0.0  # chaos per divine
         self.parts = {}        # category -> what poe.ninja sent last
@@ -217,9 +221,9 @@ class Prices:
             rows = [[id2name[x["id"]], float(x["primaryValue"]), float(x.get("volumePrimaryValue") or 0),
                      day_change(x.get("sparkline")), x["id"]]
                     for x in j.get("lines", []) if x.get("id") in id2name and x.get("primaryValue") is not None]
-            pics = {} if t in ("UncutGems", "LineageSupportGems") else {
-                i["name"]: i["image"] for i in j.get("items", []) if i.get("image")}
-            return t, {"rows": rows, "pics": pics, "rates": (j.get("core") or {}).get("rates") or {}}
+            art = {i["name"]: i["image"] for i in j.get("items", []) if i.get("image")}
+            pics = {} if t in ("UncutGems", "LineageSupportGems") else art
+            return t, {"rows": rows, "pics": pics, "art": {} if pics else art, "rates": (j.get("core") or {}).get("rates") or {}}
         with ThreadPoolExecutor(5) as pool:
             got = {t: d for t, d in pool.map(one, EXCHANGE_TYPES) if d and d["rows"]}
         if got:
@@ -245,12 +249,13 @@ class Prices:
         return None
 
     def _use(self, parts):
-        items, names, vol, trend, ids, pics = {}, {}, {}, {}, {}, {}
+        items, names, vol, trend, ids, pics, art = {}, {}, {}, {}, {}, {}, {}
         rate = crate = 0.0
         for d in list(parts.values()):
             rate = float(d["rates"].get("exalted") or rate)
             crate = float(d["rates"].get("chaos") or crate)
             pics.update(d["pics"])
+            art.update({n.lower(): u for n, u in {**d["pics"], **d.get("art", {})}.items()})
             for n, v, volume, change, i in d["rows"]:
                 k = n.lower()
                 items[k], names[k], vol[k], trend[k], ids[k] = v, n, volume, change, i
@@ -263,7 +268,7 @@ class Prices:
                 names.setdefault(name.lower(), name)
         with self.lock:
             if items:
-                self.items, self.names, self.vol, self.trend, self.ids, self.pics = items, names, vol, trend, ids, pics
+                self.items, self.names, self.vol, self.trend, self.ids, self.pics, self.art = items, names, vol, trend, ids, pics, art
             self.ex_rate = rate or self.ex_rate
             self.chaos_rate = crate or self.chaos_rate
 
@@ -504,6 +509,10 @@ class History:
         if os.path.exists(HISTORY_FILE):
             stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
             os.replace(HISTORY_FILE, os.path.join(HERE, f"historia_kopia_{stamp}.csv"))
+
+    def last(self, n):
+        """The newest first."""
+        return sorted(self._rows(), key=lambda x: (x[0], x[1]), reverse=True)[:n]
 
     def top(self, n=5):
         rows = self._rows()
@@ -1023,14 +1032,21 @@ def good_runes(row):
     return [r for r in row.get("runes", []) if r[0] in SET["avoid"] and r[0] in RUNE_GOOD]
 
 
-class RuneMenu:
-    """Window with all 33 runes; click = avoid / do not avoid. Saved at once in settings.json."""
+class SettingsMenu:
+    """The one window: names of the pages on the left stay, the right side changes. Every click is saved at once."""
     rect = (0, 0, 0, 0)
+    late, tab = None, 0
+    wait, said, quiet = None, "", 0            # the action whose new shortcut we wait for; the last remark; Esc means nothing until then
+    NAV = [("session", "Przegląd sesji"), ("STATYSTYKI",), ("money", "Skąd zarobek"), ("days", "Zarobek po dniach"),
+           ("ranking", "Ranking"), ("history", "Ostatnie wybory"), ("xp", "Doświadczenie"), ("charms", "Charmy"),
+           ("PROGRAM",), ("runes", "Runy do omijania"), ("settings", "Ustawienia"), ("page", "Strona programu")]
+    TITLES = {"money": "Zarobek w tej sesji", "days": "Zarobek dzień po dniu", "ranking": "Najlepsze nagrody z ekspedycji",
+              "history": "Ostatnie wybory z ekspedycji", "charms": "Użycia charmów"}
 
-    def __init__(self, root, changed, k=1.0):
-        self.changed, self.k = changed, k = changed, max(.62, min(1.6, k))
-        w = self.win = tk.Toplevel(root)
-        w.title("Runy do omijania")
+    def __init__(self, ov, k=1.0, page="settings"):
+        self.ov, self.k, self.page = ov, max(.62, min(2.2, k)), page
+        w = self.win = tk.Toplevel(ov.root)
+        w.title("Herbaciana Przygoda")
         w.overrideredirect(True)
         w.configure(bg="black")
         w.attributes("-topmost", True)
@@ -1038,153 +1054,8 @@ class RuneMenu:
             w.attributes("-transparentcolor", "black")     # rounded corners
         except tk.TclError:
             pass
-        w.bind("<Escape>", lambda e: self.close())
-        n = len(RUNES)
-        self.size = W, H = wyglad.menu_size(n, k)
-        c = self.c = tk.Canvas(w, width=W, height=H, bg="black", highlightthickness=0, cursor="hand2")
-        c.pack()
-        self.names, self.shapes = list(RUNES), {a: Image.fromarray(b) for a, b in rune_shapes().items()}
-        self.pics, self.cells, self.hot, self.hot_btn = {}, {}, None, None
-        self.back = self.pic(wyglad.menu_back(n, k))
-        c.create_image(0, 0, image=self.back, anchor="nw")
-        for i, name in enumerate(self.names):
-            x = round((wyglad.PAD + i % wyglad.COLS * wyglad.CELL_W) * k)
-            y = round((wyglad.HEAD + i // wyglad.COLS * wyglad.CELL_H) * k)
-            self.cells[name] = (c.create_image(x, y, anchor="nw"), x, y)
-        self.info = c.create_image(round(wyglad.PAD * k), H - round((wyglad.FOOT + wyglad.INFO - 6) * k), anchor="nw")
-        self.sum = c.create_image(round((wyglad.PAD + 4) * k), H - round(55 * k), anchor="nw")
-        self.buttons, x = {}, W - round(wyglad.PAD * k)
-        for text, main, cmd in (("Zamknij", True, self.close), ("Odznacz wszystkie", False, lambda: self.set([]))):
-            a, b = (self.pic(wyglad.button(text, k, main, hot)) for hot in (False, True))
-            x -= a.width()
-            y = H - round(56 * k)
-            self.buttons[text] = (c.create_image(x, y, image=a, anchor="nw"), a, b, (x, y, x + a.width(), y + a.height()), cmd)
-            x -= round(12 * k)
-        for name in self.names:
-            self.paint(name)
-        self.count()
-        self.show_info()
-        self.drag = None
-        c.bind("<Motion>", lambda e: self.over(e.x, e.y))
-        c.bind("<Leave>", lambda e: self.over(-1, -1))
-        c.bind("<Button-1>", self.press)
-        c.bind("<B1-Motion>", self.move)
-        c.bind("<ButtonRelease-1>", lambda e: setattr(self, "drag", None))
-
-    def pic(self, im):
-        return photo(im, self.win)
-
-    def rune_at(self, x, y):
-        k = self.k
-        a, b = x / k - wyglad.PAD, y / k - wyglad.HEAD
-        if a < 0 or b < 0 or a >= wyglad.COLS * wyglad.CELL_W:
-            return None
-        i = int(b // wyglad.CELL_H) * wyglad.COLS + int(a // wyglad.CELL_W)
-        return self.names[i] if i < len(self.names) else None
-
-    def button_at(self, x, y):
-        for t, (_, _, _, r, _) in self.buttons.items():
-            if r[0] <= x <= r[2] and r[1] <= y <= r[3]:
-                return t
-        return None
-
-    def paint(self, n):
-        key = (n, n in SET["avoid"], n == self.hot)
-        if key not in self.pics:
-            kind = "gold" if n == "Opulent" else "white" if n == "Wisdom" else "rare" if n in RUNE_RARE else "dark"
-            self.pics[key] = self.pic(wyglad.menu_cell(n, self.shapes[n], kind, self.k, key[1], key[2],
-                                                       self.names.index(n), n in RUNE_GOOD))
-        self.c.itemconfig(self.cells[n][0], image=self.pics[key])
-
-    def show_info(self):
-        n = self.hot
-        self.info_pic = self.pic(wyglad.menu_info(len(RUNES), self.k, n, RUNES[n][1] if n else None, n in SET["avoid"], n in RUNE_GOOD))
-        self.c.itemconfig(self.info, image=self.info_pic)
-
-    def over(self, x, y):
-        n, b = self.rune_at(x, y), self.button_at(x, y)
-        if n != self.hot:
-            old, self.hot = self.hot, n
-            for r in (old, n):
-                if r:
-                    self.paint(r)
-            self.show_info()
-        if b != self.hot_btn:
-            self.hot_btn = b
-            for t, (item, a, h, _, _) in self.buttons.items():
-                self.c.itemconfig(item, image=h if t == b else a)
-
-    def press(self, e):
-        n, b = self.rune_at(e.x, e.y), self.button_at(e.x, e.y)
-        if b:
-            self.buttons[b][4]()
-        elif n:
-            self.toggle(n)
-        else:
-            self.drag = (e.x, e.y)
-
-    def move(self, e):
-        if self.drag and self.win:
-            self.win.geometry(f"+{e.x_root - self.drag[0]}+{e.y_root - self.drag[1]}")
-
-    def count(self):
-        good = sum(n in RUNE_GOOD for n in SET["avoid"])
-        self.sum_pic = self.pic(wyglad.menu_count(len(SET["avoid"]) - good, self.k, good))
-        self.c.itemconfig(self.sum, image=self.sum_pic)
-
-    def toggle(self, n):
-        self.set([x for x in SET["avoid"] if x != n] if n in SET["avoid"] else SET["avoid"] + [n])
-
-    def set(self, names):
-        diff = set(names) ^ set(SET["avoid"])
-        SET.set("avoid", [n for n in RUNES if n in names])
-        for n in diff:
-            self.paint(n)
-        self.count()
-        self.show_info()
-        self.changed()
-
-    def contains(self, x, y):
-        """Is this screen point over the menu? (so a click here is not taken for a reward)"""
-        r = self.rect
-        return r[0] <= x <= r[2] and r[1] <= y <= r[3]
-
-    def place(self, cx, cy):
-        w = self.win
-        w.geometry(f"{self.size[0]}x{self.size[1]}+{int(cx - self.size[0] / 2)}+{int(cy - self.size[1] / 2)}")
-        w.update_idletasks()
-        w.bind("<Configure>", lambda e: self.moved())
-        self.moved()
-        w.lift()
-        w.focus_force()
-
-    def moved(self):
-        w = self.win
-        if w:
-            x, y = w.winfo_rootx(), w.winfo_rooty()
-            self.rect = (x, y, x + self.size[0], y + self.size[1])
-
-    def close(self):
-        w, self.win = self.win, None
-        if w:
-            w.destroy()
-
-
-class SettingsMenu(RuneMenu):
-    """All the options in one window; every click is saved at once."""
-    def __init__(self, ov, k=1.0):
-        self.ov, self.k = ov, max(.62, min(1.6, k))
-        w = self.win = tk.Toplevel(ov.root)
-        w.title("Ustawienia")
-        w.overrideredirect(True)
-        w.configure(bg="black")
-        w.attributes("-topmost", True)
-        try:
-            w.attributes("-transparentcolor", "black")
-        except tk.TclError:
-            pass
-        w.bind("<Escape>", lambda e: self.close())
-        self.hot, self.drag = None, None
+        w.bind("<Escape>", lambda e: self.escape())
+        self.hot, self.drag, self.cells = None, None, {}
         im = self.make()
         self.size = im.size
         c = self.c = tk.Canvas(w, width=im.width, height=im.height, bg="black", highlightthickness=0, cursor="hand2")
@@ -1197,10 +1068,79 @@ class SettingsMenu(RuneMenu):
         c.bind("<B1-Motion>", self.move)
         c.bind("<ButtonRelease-1>", lambda e: setattr(self, "drag", None))
 
+    def pic(self, im):
+        return photo(im, self.win)
+
+    # ---------- what stands on the pages ----------
     def make(self):
+        page, ov = self.page, self.ov
+        w = wyglad.Window(self.k, f"wersja {VERSION}", self.NAV, page, self.TITLES.get(page) or next(n[1] for n in self.NAV if n[0] == page),
+                          self.hot, ov.update_button())
+        if page == "settings":
+            w.settings(self.groups(), self.tab)
+        elif page == "runes":
+            n = self.hot[1] if self.hot and self.hot[0] == "rune" else None
+            good = sum(r in RUNE_GOOD for r in SET["avoid"])
+            w.runes(list(RUNES), self.cell, (n, RUNES[n][1], n in SET["avoid"], n in RUNE_GOOD) if n else None, (len(SET["avoid"]) - good, good))
+        elif page == "session":
+            w.session(**self.noted(ov.session_data()))
+        elif page in ("ranking", "history"):
+            rows, note, empty = ov.ranking_page() if page == "ranking" else ov.history_page()
+            w.rewards(rows, note, empty, page == "ranking")
+        elif page == "xp":
+            share, gain, rows, empty = ov.xp_rows()
+            w.rows(rows, empty=empty, top=118 if rows else 80, spread=999)
+            if rows:
+                w.bar(88, share, gain)
+        else:
+            rows, note, best, empty = {"money": ov.money_rows, "days": ov.days_rows, "charms": ov.charm_rows}[page]()
+            w.rows(rows, self.noted({"note": note or ""})["note"], best, empty, spread=999 if page == "money" else 70)
+        if page in self.RESETS:
+            w.reset(self.RESETS[page][0], self.asks())
+        if page != "session" and any(i == page for i, _, _ in SHORTCUTS):
+            w.chip(key_name(key_of(page)))
+        im, self.zones = w.done()
+        return im
+
+    RESETS = {"session": ("Reset licznika", "Zarobek, Expedition i doświadczenie tej sesji od zera. Dni i ranking zostaną."),
+              "charms": ("Wyzeruj charmy", "Licznik wszystkich charmów zacznie się od zera.")}
+    RESETS["money"] = RESETS["session"]
+    asked, done = 0, ""                        # when he clicked the reset for the first time; what has just been done
+
+    def asks(self):
+        return time.time() - self.asked < 6
+
+    def noted(self, data):
+        if self.asks():
+            data["note"] = self.RESETS[self.page][1]
+        elif self.done:
+            data["note"] = self.done
+        return data
+
+    def reset(self):
+        """Two clicks: the first one only asks."""
+        if not self.asks():
+            self.asked, self.done = time.time(), ""
+            self.win.after(6100, self.paint)
+        else:
+            self.asked, self.done = 0, "Wyzerowane. Liczę od nowa."
+            if self.page == "charms":
+                self.ov.charms.reset()
+            else:
+                self.ov.reset_session()
+        self.paint()
+
+    def cell(self, n):
+        key = (n, n in SET["avoid"], self.hot == ("rune", n))
+        if key not in self.cells:
+            kind = "gold" if n == "Opulent" else "white" if n == "Wisdom" else "rare" if n in RUNE_RARE else "dark"
+            self.cells[key] = wyglad.menu_cell(n, Image.fromarray(rune_shapes()[n]), kind, self.k, key[1], key[2], list(RUNES).index(n), n in RUNE_GOOD)
+        return self.cells[key]
+
+    def groups(self):
         on = lambda key, name, info: ("on", key, name, info, SET[key])
         pick = lambda key, name, ops: ("pick", key, name, ops, SET[key])
-        im, self.zones = wyglad.settings_window(self.k, f"wersja {VERSION}", [
+        return [
             ("Na ekranie", [
                 on("enabled", "Nakładka", "wszystko naraz"),
                 on("stash", "Ceny w skrzyni", "zakładki specjalne, także w folderach"),
@@ -1221,11 +1161,47 @@ class SettingsMenu(RuneMenu):
                 pick("hud_place", "Miejsce paska zarobku", [("left", "z lewej"), ("center", "na środku"), ("right", "z prawej")]),
                 pick("alert_div", "Alarm, gdy nagroda warta co najmniej", [(v, f"{v:g} Div" if v else "wyłączony") for v in (0, .5, 1.0, 2.0, 5.0)]),
                 pick("volume", "Głośność alarmu", [(v, f"{v * 100:.0f}%") for v in (.1, .25, .5, .75, 1.0)])]),
-        ], self.tab, [("Runy do omijania", "runes"), ("Ranking", "ranking"), ("Charmy", "charmstats"), ("Zarobek po dniach", "days"),
-            ("Strona programu", "page")], self.hot, self.ov.update_button())
-        return im
+            ("Klawisze", [("key", i, name, key_name(key_of(i)), i == self.wait) for i, name, _ in SHORTCUTS]
+             + [("reset", "keys_reset", "Przywróć domyślne", self.said, None)]),
+        ]
 
-    late, tab = None, 0
+    def go(self, page):
+        """Another page in the same window."""
+        if self.wait:
+            self.catch()
+        self.page, self.said, self.asked, self.done = page, "", 0, ""
+        self.paint()
+
+    def catch(self, what=None):
+        """Wait for the new shortcut of this action; None: stop waiting."""
+        keys, self.wait, self.said = self.ov.keys, what, ""
+        if keys:
+            keys.capture = None
+            if what:
+                keys.catch(lambda got: self.ov.q.put(("key", (self, what, got))))
+        elif what:
+            self.wait, self.said = None, "Tu się tego nie da zmienić. Uruchom program od nowa."
+
+    def caught(self, what, keys):
+        self.wait, self.quiet = None, time.time() + .5
+        self.said = (key_problem(what, keys) or "") if keys else ""
+        if keys and not self.said:
+            SET.set("keys", {**(SET["keys"] if isinstance(SET["keys"], dict) else {}), what: keys})
+            self.said = f"Zapisane: {key_name(keys)}."
+            self.ov.bind_keys()
+        if self.win:
+            self.paint()
+
+    def escape(self):
+        if not self.wait and time.time() > self.quiet:         # Esc while waiting only gives up the new shortcut
+            self.close()
+
+    def close(self):
+        if self.wait:
+            self.catch()
+        w, self.win = self.win, None
+        if w:
+            w.destroy()
 
     def paint(self, *_):
         self.late = None
@@ -1252,22 +1228,38 @@ class SettingsMenu(RuneMenu):
             return
         _, key, val = z
         ov = self.ov
+        if key != "reset":
+            self.asked = 0
         if key == "close":
             self.close()
+        elif key == "page":
+            if val == "page":
+                webbrowser.open(PAGE)
+            else:
+                self.go(val.rstrip("+"))
+        elif key == "rune":
+            self.set_runes([x for x in SET["avoid"] if x != val] if val in SET["avoid"] else SET["avoid"] + [val])
+        elif key == "reset":
+            self.reset()
+        elif key == "rune_clear":
+            self.set_runes([])
+        elif key == "key":
+            self.win.focus_force()                 # the game must not get this key
+            self.catch(None if self.wait == val else val)
+            self.paint()
+        elif key == "keys_reset":
+            self.catch()
+            SET.set("keys", {})
+            self.said = "Wszystkie skróty są znów domyślne."
+            ov.bind_keys()
+            self.paint()
         elif key == "tab":
+            self.catch()
             self.tab = val
             self.paint()
         elif key == "update":
             ov.update()
             self.paint()
-        elif key == "runes":
-            self.close()
-            ov.rune_menu()
-        elif key == "page":
-            webbrowser.open(PAGE)
-        elif key in ("ranking", "charmstats", "days"):
-            self.close()
-            ov.q.put((key, None))
         elif key == "with_game" and not razem_z_gra.turn(val):
             ov.q.put(("msg6", "Windows nie pozwolił tego zmienić. Nic nie zmieniłem."))
         else:
@@ -1279,9 +1271,48 @@ class SettingsMenu(RuneMenu):
             ov.q.put(("hud", None))
             self.paint()
 
+    def set_runes(self, names):
+        SET.set("avoid", [n for n in RUNES if n in names])
+        self.paint()
+        self.ov.redraw()
+
+    def move(self, e):
+        if self.drag and self.win:
+            self.win.geometry(f"+{e.x_root - self.drag[0]}+{e.y_root - self.drag[1]}")
+
+    def contains(self, x, y):
+        """Is this screen point over the window? (so a click here is not taken for a reward)"""
+        r = self.rect
+        return r[0] <= x <= r[2] and r[1] <= y <= r[3]
+
+    def place(self, cx, cy):
+        w = self.win
+        w.geometry(f"{self.size[0]}x{self.size[1]}+{int(cx - self.size[0] / 2)}+{int(cy - self.size[1] / 2)}")
+        w.update_idletasks()
+        w.bind("<Configure>", lambda e: self.moved())
+        self.moved()
+        w.lift()
+        if self.page in ("settings", "runes"):         # with the numbers the game keeps the keyboard until he clicks here
+            w.focus_force()
+        w.after(5000, self.again)
+
+    def again(self):
+        """The numbers change while he looks."""
+        if self.win:
+            if self.page not in ("settings", "runes"):
+                self.paint()
+            self.win.after(5000, self.again)
+
+    def moved(self):
+        w = self.win
+        if w:
+            x, y = w.winfo_rootx(), w.winfo_rooty()
+            self.rect = (x, y, x + self.size[0], y + self.size[1])
+
 
 # ---------- keys ----------
-MARKS = {"[": 0xDB, "]": 0xDD}             # the same places on a Polish (programmer) and an American keyboard
+# the same places on a Polish (programmer) and an American keyboard
+MARKS = {"[": 0xDB, "]": 0xDD, "\\": 0xDC, ";": 0xBA, "'": 0xDE, ",": 0xBC, ".": 0xBE, "/": 0xBF, "-": 0xBD, "=": 0xBB, "`": 0xC0}
 MODS = {"shift": 0x10, "ctrl": 0x11, "alt": 0x12}
 
 
@@ -1296,6 +1327,44 @@ def key_codes(name):
         return set(mods), MARKS[key]
     if re.fullmatch(r"[a-z0-9]", key):
         return set(mods), ord(key.upper())
+    return None
+
+
+SHORTCUTS = [("settings", "Ustawienia", SETTINGS_HOTKEY), ("session", "Przegląd sesji", SESSION_HOTKEY),
+             ("money", "Skąd zarobek i licznik Expedition", MONEY_HOTKEY), ("days", "Zarobek po dniach", DAYS_HOTKEY),
+             ("ranking", "Ranking nagród", STATS_HOTKEY), ("runes", "Runy do omijania", RUNES_HOTKEY),
+             ("prices", "Pokaż lub ukryj ceny", HOTKEY), ("trade", "Trade dla najlepszej nagrody", TRADE_HOTKEY)]
+KEY_NAMES = {**{0x6F + i: f"f{i}" for i in range(1, 25)}, **{ord(c): c.lower() for c in "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"},
+             **{v: k for k, v in MARKS.items()}}
+ESC = 0x1B
+
+
+def key_of(what):
+    """The shortcut of this action: the own one, or the default when there is none or it makes no sense."""
+    own = SET["keys"].get(what) if isinstance(SET["keys"], dict) else None
+    if isinstance(own, str) and key_codes(own):
+        return own
+    return next(d for i, _, d in SHORTCUTS if i == what)
+
+
+def key_name(keys):
+    """"alt+." -> "Alt + ." """
+    return " + ".join(k.capitalize() for k in keys.split("+"))
+
+
+def key_problem(what, keys):
+    """Why this can not be the shortcut of that action, or None."""
+    mods, code = key_codes(keys)
+    plain = not 0x70 <= code <= 0x87
+    if keys == "alt+f4":
+        return "Alt + F4 zamyka okna w Windows. Wybierz inny."
+    if plain and not mods & {"ctrl", "alt"}:
+        return "Dodaj Ctrl albo Alt, żeby nie włączał się przy grze i pisaniu."
+    if plain and {"ctrl", "alt"} <= mods:
+        return "Ctrl + Alt pisze polskie litery. Wybierz inny."
+    for i, name, _ in SHORTCUTS:
+        if i != what and key_codes(key_of(i)) == (mods, code):
+            return f"{key_name(keys)} jest już zajęty: {name}."
     return None
 
 
@@ -1314,7 +1383,27 @@ class Keys:
         f.restype = ctypes.c_short
         return f
 
+    capture, base = None, None
+
+    def catch(self, got):
+        """The next combination does nothing but goes to got(name), or got(None) for Esc."""
+        self.base, self.capture = None, got
+
+    def _catch(self):
+        now = {c for c in (*KEY_NAMES, ESC) if self.state(c) & 0x8000}
+        if self.base is None:                      # held since before: does not count until released
+            self.base = now
+        self.base &= now
+        new, got = now - self.base, self.capture
+        if new and got:
+            self.capture = None
+            self.down.update({c: True for c in now})          # it must not run the action it has just been given
+            code = min(new)
+            got(None if code == ESC else "+".join([n for n, c in MODS.items() if self.state(c) & 0x8000] + [KEY_NAMES[code]]))
+
     def step(self):
+        if self.capture:
+            return self._catch()
         mods = {n for n, c in MODS.items() if self.state(c) & 0x8000}
         for key in {k for _, k, _ in self.table}:
             v = self.state(key)
@@ -1359,7 +1448,7 @@ def listen_keys(table, click=None):
         try:
             keys = Keys(table, click=click)
             threading.Thread(target=keys.run, daemon=True).start()
-            return
+            return keys
         except Exception as e:
             print("Klawisze:", repr(e))
     import keyboard
@@ -1712,6 +1801,7 @@ class Overlay:
         self.away = False         # the game is closed or minimised
         self.unseen = False       # the overlay is invisible now
         self.born = time.time()
+        self.item_pics = {}
         self.menu_ready = 0.0     # when the window with runes was opened or closed
         self._cover()
         self.leaver = razem_z_gra.Leaver()
@@ -1850,6 +1940,11 @@ class Overlay:
                 self._draw(self.last_rows)
         elif kind == "settings":
             self.settings_menu(payload)
+        elif kind == "session":
+            self.session_menu(payload)
+        elif kind == "key":
+            menu, what, keys = payload
+            menu.caught(what, keys)
         elif kind == "runemenu":
             self.rune_menu(payload)
         elif kind == "msg":
@@ -2280,6 +2375,24 @@ class Overlay:
             self.root.after_cancel(self.expo_job)
         self.expo_job = self.root.after(seconds * 1000, lambda: self._clear("expo"))
 
+    def money_rows(self):
+        """(rows, note, the row to mark, text when there is nothing): the same for the label over the game and for the window."""
+        w, r = wyglad, self.money.result()
+        if not r["on"]:
+            return [], None, None, "Otwórz skrzynię, żeby zacząć liczyć."
+        rows = [[(name, color, "l"), (signed(v), w.GREEN if color == w.GOLD and v > -.05 else w.CREAM, "r"), ("icon", "divine")]
+                for name, v, color in (("Gotówka", r["cash"], w.MUTED), ("Towar po cenie z poe.ninja", r["goods"], w.MUTED),
+                                       ("Razem", r["total"], w.GOLD), ("Sprzedane później", r["sold"], w.MUTED),
+                                       ("Wydane", -r["spent"], w.MUTED), ("Na czysto", r["total"] - r["spent"], w.GOLD))]
+        if r["spent"] > .05:
+            rows[4][1] = (rows[4][1][0], w.DOWN, "r")
+        return rows, self.read_ago(r), 2, None
+
+    @staticmethod
+    def read_ago(r):
+        m = int((r["ago"] or 0) // 60)
+        return "Ostatni odczyt skrzyni: " + ("przed chwilą." if m < 1 else f"{m} min temu." if m < 60 else f"{m // 60} h {m % 60} min temu.")
+
     def show_money(self):
         """ALT+[: the Expedition counter and where the earnings come from. The second press hides them."""
         if self.money_job:
@@ -2287,31 +2400,16 @@ class Overlay:
             self.hide_money()
             self._clear("expo")
             return
-        w, r = wyglad, self.money.result()
         self.show_expo(12)
-        if r["on"]:
-            rows = [[(name, color, "l"), (signed(v), w.GREEN if color == w.GOLD and v > -.05 else w.CREAM, "r"), ("icon", "divine")]
-                    for name, v, color in (("Gotówka", r["cash"], w.MUTED), ("Towar po cenie z poe.ninja", r["goods"], w.MUTED),
-                                           ("Razem", r["total"], w.GOLD), ("Sprzedane później", r["sold"], w.MUTED),
-                                           ("Wydane", -r["spent"], w.MUTED), ("Na czysto", r["total"] - r["spent"], w.GOLD))]
-            if r["spent"] > .05:
-                rows[4][1] = (rows[4][1][0], w.DOWN, "r")
-            m = int(r["ago"] // 60)
-            note = "Ostatni odczyt skrzyni: " + ("przed chwilą." if m < 1 else f"{m} min temu." if m < 60 else f"{m // 60} h {m % 60} min temu.")
-            im = w.panel("Zarobek w tej sesji", rows, self._scale(), note, best=2)
-        else:
-            im = w.panel("Zarobek w tej sesji", [[("Otwórz skrzynię, żeby zacząć liczyć.", w.CREAM, "l")]], self._scale())
+        rows, note, best, empty = self.money_rows()
+        im = wyglad.panel("Zarobek w tej sesji", rows or [[(empty, wyglad.CREAM, "l")]], self._scale(), note, best=best)
         self.hide_days()
         self._clear("popup")                      # the ranking stands in the same place
         self._clear("money")
         self._put_bar(im, "money", 152 if self.notice_job else 100)
         self.money_job = self.root.after(12000, self.hide_money)
 
-    def show_days(self):
-        """ALT+]: the earnings day by day. The second press hides them."""
-        if self.days_job:
-            self.hide_days()
-            return
+    def days_rows(self):
         w = wyglad
         days, week, all_ = self.money.summary()
 
@@ -2324,8 +2422,16 @@ class Overlay:
                 for d, *v in days[:10]]
         if len(days) > 1:
             rows += [row("Ostatnie 7 dni", *week, w.GOLD), row("Razem", *all_, w.GOLD)]
-        self._popup("Zarobek dzień po dniu", rows or [[("Jeszcze nic. Otwórz skrzynię i zagraj chwilę.", w.CREAM, "l")]],
-                    "Sprzedane liczą się osobno, nie wchodzą do zarobku." if any(d[2] >= .05 for d in days) else None, seconds=20)
+        return (rows, "Sprzedane liczą się osobno, nie wchodzą do zarobku." if any(d[2] >= .05 for d in days) else None, None,
+                "Jeszcze nic. Otwórz skrzynię i zagraj chwilę.")
+
+    def show_days(self):
+        """ALT+]: the earnings day by day. The second press hides them."""
+        if self.days_job:
+            self.hide_days()
+            return
+        rows, note, _, empty = self.days_rows()
+        self._popup("Zarobek dzień po dniu", rows or [[(empty, wyglad.CREAM, "l")]], note, seconds=20)
         self.days_job = self.root.after(20000, self.hide_days)
 
     def hide_days(self):
@@ -2355,21 +2461,69 @@ class Overlay:
             self._draw(self.last_rows)
 
     def settings_menu(self, asked=None):
-        self.rune_menu(asked, lambda: SettingsMenu(self, self._scale()), "Okno ustawień się nie otworzyło")
+        self.open_menu("settings", asked)
 
-    def rune_menu(self, asked=None, make=None, sorry="Okno run się nie otworzyło"):
-        """asked: when the key was pressed. A second press before the window appeared must not close it again."""
+    def rune_menu(self, asked=None):
+        self.open_menu("runes", asked)
+
+    keys, actions = None, {}
+
+    def key_table(self):
+        return [(key_of(i), f) for i, f in self.actions.items()]
+
+    def bind_keys(self):
+        """The shortcuts have changed: they work from now on, and the menu of the icon shows them."""
+        if self.keys:
+            self.keys.table = [(*key_codes(k), f) for k, f in self.key_table()]
+        self.q.put(("update", None))
+
+    def session_menu(self, asked=None):
+        """ALT+\\: what this session gave. The second press closes it."""
+        self.open_menu("session", asked)
+
+    def session_data(self):
+        w, r = wyglad, self.money.result()
+        got, facts = r["total"], []
+        if r["on"]:
+            big = (f"Zarobek w tej sesji, {play_time(r['played'])}", signed(got), w.GREEN if got > -.05 else w.DOWN)
+            if r["rate"] is not None:
+                facts.append((decimal(r["rate"]), True, "na godzinę"))
+            facts.append((decimal(got - r["spent"]), True, "na czysto"))
+            note = self.read_ago(r)
+        else:
+            big, note = ("Otwórz skrzynię, żeby zacząć liczyć zarobek.", None, w.CREAM), ""
+        facts.append((str(self.history.session_count), False, "nagrody Expedition"))
+        if SET["xp"]:
+            facts.append((signed(self.xp.total * 100) + "%", False, "doświadczenia"))
+        rows, week, _ = self.money.summary()
+        have, today = {d[0]: d[1] for d in rows}, zarobek.day_of()
+        days = [today - datetime.timedelta(days=i) for i in range(6, -1, -1)]
+        now = datetime.datetime.now()
+        month = ("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca", "sierpnia", "września", "października", "listopada", "grudnia")
+        return {"big": big, "facts": facts, "note": note, "week": decimal(week[0]),
+                "state": ("Liczę zarobek", w.GREEN) if r["on"] else ("Czekam na skrzynię", w.GOLD),
+                "clock": f"{now.day} {month[now.month - 1]}, {now:%H:%M}",
+                "tiles": [(p, t, key_name(key_of(p))) for p, t in (("money", "Skąd zarobek"), ("runes", "Runy"), ("settings", "Ustawienia"))],
+                "best": [(f"{x[3]}× {x[2]}", f"{x[5]:.2f}".replace(".", ","), f"{x[0][8:10]}.{x[0][5:7]}", self.item_pic(x[2])) for x in self.history.top(4)],
+                "days": [("dziś" if d == today else f"{d.day:02}.{d.month:02}", have.get(d, 0.0), decimal(have[d]) if d in have else "-") for d in days]}
+
+    def open_menu(self, page, asked=None):
+        """The window on this page. The second press of the same key closes it, another key only changes the page.
+        asked: when the key was pressed. A second press before the window appeared must not close it again."""
         if asked and asked < self.menu_ready + 0.3:
             return
         if self.menu and self.menu.win:
-            same = isinstance(self.menu, SettingsMenu) == bool(make)
-            self.menu.close()
-            if same:
-                return
+            if self.menu.page == page:
+                self.menu.close()
+            else:
+                self.menu.go(page)
+            self.menu_ready = time.time()
+            return
         before = set(self.root.winfo_children())
         try:
-            self.menu = make() if make else RuneMenu(self.root, self.redraw, self._scale())
             g = game_rect()
+            k = min(.6 * (g[2] - g[0]) / wyglad.WIN_W, .7 * (g[3] - g[1]) / wyglad.WIN_H) if g else 1.3 * self._scale()      # 60% of the screen
+            self.menu = SettingsMenu(self, k, page)
             cx, cy = ((g[0] + g[2]) / 2, (g[1] + g[3]) / 2) if g else (self.root.winfo_screenwidth() / 2,
                                                                       self.root.winfo_screenheight() / 2)
             self.menu.place(cx, cy)
@@ -2379,18 +2533,86 @@ class Overlay:
             for w in set(self.root.winfo_children()) - before:
                 w.destroy()
             self.menu = None
-            self._popup(sorry, [[(repr(e)[:70], wyglad.CREAM, "l")]],
+            self._popup("Okno się nie otworzyło", [[(repr(e)[:70], wyglad.CREAM, "l")]],
                         "Wyślij plik program.log z folderu programu.")
         self.menu_ready = time.time()
 
-    def show_ranking(self):
+    def reset_session(self):
+        """Everything this session counts begins from zero; the days, the ranking and the history stay."""
+        self.money.reset()
+        self.history.reset_session()
+        self.xp.total = 0.0
+        self.q.put(("hud", None))
+
+    def item_pic(self, name):
+        """Picture of a reward, or None. One we do not have yet is fetched in the background and is there the next time."""
+        k = name.lower()
+        if k not in self.item_pics:
+            url = self.prices.art.get(k, "")
+            if not url.startswith("https://"):
+                return None
+            self.item_pics[k] = None
+
+            def load():
+                try:
+                    im = Image.open(skrzynia.fetch(os.path.join(HERE, "ikony"), name, url, UA)).convert("RGBA")
+                    self.item_pics[k] = im.crop(im.getchannel("A").getbbox())
+                    self.q.put(("update", None))           # an open window draws itself again
+                except Exception as e:
+                    print("Obrazek:", name, repr(e))
+            threading.Thread(target=load, daemon=True).start()
+        return self.item_pics[k]
+
+    def _reward(self, x):
+        return self.item_pic(x[2]), f"{x[3]}× {x[2]}", f"{x[5]:.2f}".replace(".", ","), f"{x[0][8:10]}.{x[0][5:7]}, {x[1][:5]}"
+
+    def ranking_page(self):
+        rows = [self._reward(x) for x in self.history.top(10)]
+        return rows, "Wartość z chwili wyboru nagrody." if rows else "", "Pusto. Otwórz kilka okien z nagrodami."
+
+    def history_page(self):
+        rows = [self._reward(x) for x in self.history.last(13)]
+        return rows, "Najnowsze na górze. Całość jest w pliku historia.csv." if rows else "", "Pusto. Otwórz kilka okien z nagrodami."
+
+    def reward_row(self, x, *first):
+        w = wyglad
+        return [*first, (f"{x[3]}× {x[2]}", w.CREAM, "l"), (f"{x[5]:.2f}".replace(".", ","), w.CREAM, "r"), ("icon", "divine"),
+                (f"{x[0][8:10]}.{x[0][5:7]}, {x[1][:5]}", w.MUTED, "l")]
+
+    def ranking_rows(self, n=5):
         w, rows = wyglad, []
-        for i, x in enumerate(self.history.top(5), 1):
-            rows.append([("num", str(i), w.GREEN if i == 1 else w.GOLD_LINE), (f"{x[3]}× {x[2]}", w.CREAM, "l"),
-                         (f"{x[5]:.2f}", w.GREEN if i == 1 else w.CREAM, "r"), ("icon", "divine"),
-                         (f"{x[0][8:10]}.{x[0][5:7]}, {x[1][:5]}", w.MUTED, "l")])
-        self._popup("Najlepsze nagrody", rows, None if rows else "Pusto. Otwórz kilka okien z nagrodami.",
-                    0 if rows else None)
+        for i, x in enumerate(self.history.top(n), 1):
+            rows.append(self.reward_row(x, ("num", str(i), w.GREEN if i == 1 else w.GOLD_LINE)))
+            if i == 1:
+                rows[0][2] = (rows[0][2][0], w.GREEN, "r")
+        return rows, None, 0 if rows else None, "Pusto. Otwórz kilka okien z nagrodami."
+
+    def charm_rows(self):
+        w, ch = wyglad, self.charms
+        h = ch.seconds / 3600
+        return ([[("num", str(i + 1), w.GOLD_LINE), (f"Charm {name}", w.CREAM, "l"), (f"{ch.count[i]}×", w.GOLD, "r"),
+                  (f"~{ch.count[i] / h:.0f} na godzinę" if h > 0.05 else "", w.MUTED, "l")] for i, name in enumerate(("lewy", "środkowy", "prawy"))],
+                f"Od {ch.since}, licznik działał {int(ch.seconds // 3600)} h {int(ch.seconds % 3600 // 60)} min", None, "")
+
+    def xp_rows(self):
+        """(share of the level, part of it from this map, rows, text when there is nothing)"""
+        w, r = wyglad, self.xp.result() if SET["xp"] else None
+        if not r:
+            return 0, 0, [], "Zagraj chwilę, zaraz policzę." if SET["xp"] else "Włącz „Pasek doświadczenia” w ustawieniach, zakładka „Na ekranie”."
+        lvl = r["lvl"]
+        pace = doswiadczenie.million(r["now"]) + " / h" if r["now"] else decimal(r["now_part"] * 100) + "% / h" if r["now_part"] else "—"
+        rows = [("Poziom", str(lvl) if lvl else "otwórz okno postaci", w.GOLD), ("Do następnego uzbierane", decimal(r["p"] * 100) + "%", w.CREAM),
+                ("Ta mapa" if not r["over"] else "Poprzednia mapa", signed(r["run"] * 100) + "%", w.UP if r["over"] else w.GREEN),
+                ("Cała sesja", signed(self.xp.total * 100) + "%", w.GREEN if self.xp.total > -.0005 else w.DOWN), ("Tempo na mapach", pace, w.CREAM)]
+        if lvl != 100:
+            rows.append(("Następny poziom za", "liczę tempo" if r["left"] is None else play_time(r["left"]) if r["left"] < 360000 else "ponad 100 h", w.GREEN))
+            if r["maps"]:
+                rows.append(("To około", maps_pl(r["maps"]), w.CREAM))
+        return r["p"], max(0, r["run"]), [[(a, w.MUTED, "l"), (b, c, "r")] for a, b, c in rows], ""
+
+    def show_ranking(self):
+        rows, _, best, empty = self.ranking_rows()
+        self._popup("Najlepsze nagrody z ekspedycji", rows, None if rows else empty, best)
 
     def _popup(self, title, rows, note=None, best=None, seconds=12):
         self.hide_days()
@@ -2449,14 +2671,8 @@ class Overlay:
                       rect[1] - VY + CHARM_BOXES[i][1] * s + 1, "charms")
 
     def show_charms(self):
-        w, ch = wyglad, self.charms
-        h = ch.seconds / 3600
-        rows = []
-        for i, name in enumerate(("lewy", "środkowy", "prawy")):
-            rows.append([("num", str(i + 1), w.GOLD_LINE), (f"Charm {name}", w.CREAM, "l"), (f"{ch.count[i]}×", w.GOLD, "r"),
-                         (f"~{ch.count[i] / h:.0f} na godzinę" if h > 0.05 else "", w.MUTED, "l")])
-        self._popup("Użycia charmów", rows,
-                    f"Od {ch.since}, licznik działał {int(ch.seconds // 3600)} h {int(ch.seconds % 3600 // 60)} min")
+        rows, note, _, _ = self.charm_rows()
+        self._popup("Użycia charmów", rows, note)
 
     # reads the charm digits (background thread); only looks at the screen
     # prices in the stash (background thread)
@@ -2956,13 +3172,14 @@ def start_tray(ov):
         ov.q.put(("quit", None))
 
     menu = Menu(
-        Item(f"Ustawienia... ({SETTINGS_HOTKEY.upper()})", lambda i, it: ov.q.put(("settings", time.time())), default=True),
-        Item(f"Runy do omijania... ({RUNES_HOTKEY.upper()})", lambda i, it: ov.q.put(("runemenu", time.time()))),
+        Item(lambda i: f"Ustawienia... ({key_name(key_of('settings'))})", lambda i, it: ov.q.put(("settings", time.time())), default=True),
+        Item(lambda i: f"Runy do omijania... ({key_name(key_of('runes'))})", lambda i, it: ov.q.put(("runemenu", time.time()))),
         Item("Nakładka włączona", toggle("enabled"), checked=lambda i: SET["enabled"]),
         Menu.SEPARATOR,
-        Item(f"Ranking: top 5 nagród ({STATS_HOTKEY.upper()})", lambda i, it: ov.q.put(("ranking", None))),
-        Item(f"Zarobek i licznik Expedition ({MONEY_HOTKEY.upper()})", lambda i, it: ov.q.put(("money", None))),
-        Item(f"Zarobek dzień po dniu ({DAYS_HOTKEY.upper()})", lambda i, it: ov.q.put(("days", None))),
+        Item(lambda i: f"Przegląd sesji ({key_name(key_of('session'))})", lambda i, it: ov.q.put(("session", time.time()))),
+        Item(lambda i: f"Ranking: top 5 nagród ({key_name(key_of('ranking'))})", lambda i, it: ov.q.put(("ranking", None))),
+        Item(lambda i: f"Zarobek i licznik Expedition ({key_name(key_of('money'))})", lambda i, it: ov.q.put(("money", None))),
+        Item(lambda i: f"Zarobek dzień po dniu ({key_name(key_of('days'))})", lambda i, it: ov.q.put(("days", None))),
         Item("Otwórz historię (Excel)", open_history),
         Item("Charmy: ile razy użyte", lambda i, it: ov.q.put(("charmstats", None))),
         Item("Charmy: wyzeruj licznik", lambda i, it: ov.charms.reset()),
@@ -2978,7 +3195,7 @@ def start_tray(ov):
             Item("Expedition: wyczyść całą historię i ranking (zostanie kopia)",
                  lambda i, it: (ov.history.clear_all(), ov.q.put(("hud", None)))),
         )),
-        Item(f"Trade dla najlepszej nagrody ({TRADE_HOTKEY.upper()})", lambda i, it: ov.trade()),
+        Item(lambda i: f"Trade dla najlepszej nagrody ({key_name(key_of('trade'))})", lambda i, it: ov.trade()),
         Menu.SEPARATOR,
         Item(lambda i: ov.update_button()[0], lambda i, it: ov.update()),
         Item(f"Strona programu (masz {VERSION})", lambda i, it: webbrowser.open(PAGE)),
@@ -3067,15 +3284,17 @@ def main():
     if age is None:
         ov.q.put(("msg", "Pobieram ceny z poe.ninja..."))
     prices.start_background()
-    listen_keys([(HOTKEY, ov.trigger), (TRADE_HOTKEY, ov.trade),
-                 (RUNES_HOTKEY, lambda: ov.q.put(("runemenu", time.time()))),
-                 (SETTINGS_HOTKEY, lambda: ov.q.put(("settings", time.time()))),
-                 (STATS_HOTKEY, lambda: ov.q.put(("ranking", None))),
-                 (MONEY_HOTKEY, lambda: ov.q.put(("money", None))),
-                 (DAYS_HOTKEY, lambda: ov.q.put(("days", None)))], ov.on_click)
+    ov.actions = {"prices": ov.trigger, "trade": ov.trade,
+                  "runes": lambda: ov.q.put(("runemenu", time.time())),
+                  "settings": lambda: ov.q.put(("settings", time.time())),
+                  "ranking": lambda: ov.q.put(("ranking", None)),
+                  "money": lambda: ov.q.put(("money", None)),
+                  "days": lambda: ov.q.put(("days", None)),
+                  "session": lambda: ov.q.put(("session", time.time()))}
+    ov.keys = listen_keys(ov.key_table(), ov.on_click)
     start_tray(ov)
-    print(f"Gotowe. Ceny pokażą się same po otwarciu okna nagród ({HOTKEY.upper()} = ręcznie, "
-          f"{TRADE_HOTKEY.upper()} = trade). Ustawienia: ikona herbacianego ludka przy zegarku.")
+    print(f"Gotowe. Ceny pokażą się same po otwarciu okna nagród ({key_name(key_of('prices'))} = ręcznie, "
+          f"{key_name(key_of('trade'))} = trade). Ustawienia: ikona herbacianego ludka przy zegarku.")
     ov.run()
     os._exit(0)
 

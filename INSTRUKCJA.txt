@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.48, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.49, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -36,6 +36,8 @@ UŻYWANIE
     ALT+F7   = ranking 5 najlepszych nagród (na 12 sekund)
     ALT+[    = skąd się wziął zarobek i licznik Expedition (na 12 sekund)
     ALT+]    = zarobek dzień po dniu (na 20 sekund)
+    ALT+\    = przegląd sesji: wszystko w jednym oknie
+  Każdy skrót zmienisz sam: SHIFT+F8 -> Ustawienia -> zakładka "Klawisze".
 - Ikona herbacianego ludka przy zegarku Windows (może być schowana pod strzałką ^):
   zwykły klik = okno ustawień, prawy przycisk = menu z rankingiem, historią i "Zakończ".
 
@@ -73,7 +75,8 @@ ZAROBEK (PASEK NA GÓRZE EKRANU)
 - "pauza": stoisz w kryjówce albo mieście dłużej niż 5 minut albo masz AFK. Czas wtedy nie leci.
 - "odłóż łup do skrzyni": od pół godziny grania program nie widział skrzyni.
 - Nowa sesja zaczyna się po przerwie dłuższej niż godzina. Zwykły restart programu
-  albo aktualizacja nic nie kasuje. Ręcznie: menu ikony -> "Reset licznika" -> "Wyzeruj zarobek".
+  albo aktualizacja nic nie kasuje. Ręcznie: przycisk "Reset licznika" w przeglądzie sesji (ALT+\)
+  albo menu ikony -> "Reset licznika" -> "Wyzeruj zarobek".
 - Czas i pauzę program bierze z dziennika gry (logs/Client.txt). Czyta z niego tylko nazwy
   lokacji, AFK i kwestie handlarza. Rozmowy pomija i niczego nie wysyła.
 - ALT+] pokazuje zarobek dzień po dniu: ile, ile na godzinę i jak długo grałeś, do tego ostatnie
@@ -107,6 +110,7 @@ LICZNIK EXPEDITION I HISTORIA
   w tej sesji oraz dzisiaj. Sam go wywołasz przez ALT+[. W oknie jest też „Wydane” (waluta, którą wyjąłeś i nie wróciła) i „Na czysto”.
 - Liczy nagrodę, którą KLIKNIESZ w oknie. Jeśli tylko podejrzysz okno
   i je zamkniesz, nic się nie dolicza.
+- Ranking i ostatnie wybory z ikonami są w oknie programu (ALT+\, menu z lewej).
 - Reset: menu ikony -> "Reset licznika" (sesja / sesja i dzisiaj /
   cała historia i ranking; przy czyszczeniu historii zostaje kopia pliku).
 - Każde okno zapisuje się do historia.csv (otwórz z menu ikony, otwiera się w Excelu).
@@ -131,7 +135,7 @@ JEŚLI COŚ NIE DZIAŁA
   programu (to, co program odczytał z ostatniego okna).
 - "Nie znalazłem nagród": program zapisze debug_ocr.txt i debug_ekran.png
   w swoim folderze. Wyślij mi debug_ocr.txt.
-- Inne ustawienia (liga, klawisze, obszar ekranu) są na górze pliku
+- Inne ustawienia (liga, obszar ekranu) są na górze pliku
   herbaciana_przygoda.py (otwórz Notatnikiem). F5, F6 i F9 zajmuje PoE Overlay II.
 - poe.ninja aktualizuje ceny z opóźnieniem: przy droższych rzeczach sprawdź
   cenę na trade (CTRL+F7) przed wystawieniem.
@@ -244,8 +248,15 @@ GRA NA PADZIE
 
 USTAWIENIA (SHIFT+F8 albo klik w ikonę przy zegarku)
 ----------------------------------------------------
-- Z lewej wybierasz zakładkę: Na ekranie, Ceny, Zachowanie, Paski i alarm. Pod nimi są runy, ranking,
-  charmy, zarobek po dniach i strona programu. Na dole jest przycisk aktualizacji.
+- Wszystko jest w jednym oknie. Menu z lewej zostaje na miejscu, a zmienia się tylko prawa strona:
+  przegląd sesji, skąd zarobek, zarobek po dniach, ranking, ostatnie wybory, doświadczenie, charmy, runy i ustawienia.
+  ALT+\ otwiera je na przeglądzie, SHIFT+F7 na runach, SHIFT+F8 na ustawieniach.
+- Ustawienia mają zakładki: Na ekranie, Ceny, Zachowanie, Paski i alarm, Klawisze.
+- Klawisze: kliknij skrót i naciśnij nowy. Działa od razu, Esc rezygnuje. Program nie przyjmie skrótu już zajętego
+  ani samej litery bez CTRL lub ALT. "Przywróć domyślne" cofa wszystkie zmiany.
+- "Reset licznika" (w przeglądzie i w "Skąd zarobek"): pierwsze kliknięcie tylko pyta, drugie zeruje zarobek, licznik
+  Expedition i doświadczenie tej sesji. Dni, ranking i historia zostają. Charmy mają własny przycisk.
+- Ikony przy nagrodach program pobiera raz z poe.ninja do folderu "ikony".
 - Każda zmiana zapisuje się od razu. Okno przesuniesz, łapiąc je w pustym miejscu.
   Zamyka je Esc, SHIFT+F8 albo "Zamknij".
 - Gdy gra jest wyłączona albo zminimalizowana, nakładka znika z ekranu i czeka w tle. Wraca razem z grą.
