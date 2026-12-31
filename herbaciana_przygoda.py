@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.47"
+VERSION = "1.9.48"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -1684,6 +1684,8 @@ class Overlay:
         self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div, DAYS_FILE)
         self.xp = doswiadczenie.Xp(XP_FILE)
         self.xp_bar = doswiadczenie.Bar()
+        self.ritual_at = self.ritual_saved = 0.0
+        self.tribute, self.top = doswiadczenie.Tribute(), None      # top: the handle of this window, for its thread
         self.xp_card = doswiadczenie.Card()
         self.xp_was = None        # what the bar of experience says now
         self.xp_boom, self.xp_frame = 0.0, None     # the flash after a map: which one was shown, and its picture now
@@ -1738,6 +1740,7 @@ class Overlay:
         global VX, VY, VW, VH
         try:
             import ctypes.wintypes as wt
+            self.top = self._hwnd()
             if (VX, VY, VW, VH) != virtual_screen():       # monitor plugged in / moved
                 VX, VY, VW, VH = virtual_screen()
                 self.canvas.config(width=VW, height=VH)
@@ -2152,13 +2155,48 @@ class Overlay:
         if self.xp_frame is not None:
             im, m = wyglad.burst(im, self.xp_frame, k)
         # with a controller the buttons of the skills are there: the label goes above the whole panel
-        self._put(im, x - m, g[3] - VY - (200 if self.xp_bar.pad else 27) * k - im.height, "xp")
+        y = g[3] - VY - (200 if self.xp_bar.pad else 27) * k - im.height
+        self._put(im, x - m, y, "xp")
+        if self.tribute.value is not None:                    # the bar covers this number of the game: here it is again
+            w = wyglad
+            im2 = w.label([("text", "Tribute", w.MUTED), ("big", f"{self.tribute.value:,}".replace(",", " "), w.GOLD)], w.RED, k)
+            self._put(im2, mid - im2.width / 2, y + m - im2.height - 6 * k, "xp")
 
     def _xp_flash(self):
         self.xp_frame = self.xp_frame + 1 if self.xp_frame + 1 < wyglad.BURST else None
         if self.xp_frame is not None:
             self.root.after(50, self._xp_flash)
         self.draw_xp()
+
+    def _ritual(self, sct, rect, now):
+        """Rituals on the map: how much Tribute there is. The bar of experience lies over the number, so for the few
+        milliseconds of this one picture Windows leaves our window out of it; on the monitor nothing changes."""
+        t = self.tribute
+        if self.xp_bar.pad or self.temple_on or self.console or self.covered or self.away:
+            t.value = t.last = None
+            return
+        def grab(box):
+            shot = sct.grab(t.area(rect, box))
+            return np.frombuffer(shot.rgb, np.uint8).reshape(shot.height, shot.width, 3)
+        if not t.there(grab(t.SIDE)):
+            t.see(None)
+            return
+        if now - self.ritual_at < 1.9 or not self.top:
+            return
+        self.ritual_at = now
+        u, h = ctypes.windll.user32, ctypes.c_void_p(self.top)
+        if not u.SetWindowDisplayAffinity(h, 0x11):           # Windows older than 2004 cannot do it
+            return
+        try:
+            img = grab(t.SPOT)
+        finally:
+            u.SetWindowDisplayAffinity(h, 0)
+        n = t.number(img, ocr_lines)
+        if n is None and now - self.ritual_saved > 60:        # to see later why it was not read
+            self.ritual_saved = now
+            from PIL import Image
+            Image.fromarray(img).save(os.path.join(HERE, "rytual_odczyt.png"))
+        t.see(n)
 
     def _xp_card(self, sct, rect):
         """The player has opened the window of the character: its name and level are there."""
@@ -2196,13 +2234,14 @@ class Overlay:
                         missed = 0 if p is not None else missed + 1
                         self.xp.step(now, dt, self.resting, p, events, self.area)
                         self._xp_card(sct, rect)
+                        self._ritual(sct, rect, now)
                         mine = self.xp.me, tuple(self.xp.mine())
                         if mine != names:
                             names = mine
                             self.q.put(("update", None))       # the menu of the icon lists them
                     says = SET["xp"] and self.xp_parts(SET["bar_short"])
-                    if (says, self.xp_bar.pad) != self.xp_was:
-                        self.xp_was = says, self.xp_bar.pad
+                    if (says, self.xp_bar.pad, self.tribute.value) != self.xp_was:
+                        self.xp_was = says, self.xp_bar.pad, self.tribute.value
                         self.q.put(("xp", None))
                 except Exception as e:
                     print("Doświadczenie:", repr(e))

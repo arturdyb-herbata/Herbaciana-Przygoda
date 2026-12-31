@@ -706,3 +706,61 @@ class Xp:
             return {"now": live and (live[1] if n else None), "now_part": live and live[0], "lvl": lvl, "p": self.ref, "gain": 0.0 if over else new, "past": new if over else old, "run": self.run, "over": over, "lost": max(0.0, self.top - self.ref),
                     "pace": pace if n else None, "part": part, "left": left, "need": n, "took": self.took,
                     "maps": maps, "flash": self.done if self.boom and now - self.boom < BOOM else None, "up": now - self.flash < FLASH, "hurt": now - self.hurt < HURT}
+
+
+# the red end of the counter of rituals ("1/4"), 1440 px high screen; it moves along the bar, so it is searched for
+RITUAL = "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"
+
+
+class Tribute:
+    """Rituals on the map: the red counter near the bar tells that there are some, the number in the middle, which
+    our own label covers, tells how much Tribute there is."""
+    SIDE, SPOT = (50, 1290, 600, 120), (-150, 1345, 300, 68)      # from the middle of the screen: x, y, width, height
+
+    def __init__(self):
+        self.tail = self.value = self.last = None
+        self.missed = 0
+
+    @staticmethod
+    def area(rect, box):
+        k, mid = (rect[3] - rect[1]) / 1440, (rect[0] + rect[2]) / 2
+        return {"left": round(mid + box[0] * k), "top": rect[1] + round(box[1] * k), "width": round(box[2] * k), "height": round(box[3] * k)}
+
+    def there(self, img):
+        """img: RGB from area(SIDE). Is the counter of rituals on the screen?"""
+        import base64
+        import cv2
+        if self.tail is None:
+            self.tail = cv2.cvtColor(cv2.imdecode(np.frombuffer(base64.b64decode(RITUAL), np.uint8), 1), cv2.COLOR_BGR2RGB)
+        if img.shape[:2] != (self.SIDE[3], self.SIDE[2]):
+            img = cv2.resize(img, (self.SIDE[2], self.SIDE[3]), interpolation=cv2.INTER_AREA if img.shape[0] > self.SIDE[3] else cv2.INTER_CUBIC)
+        _, score, _, (x, y) = cv2.minMaxLoc(cv2.matchTemplate(img, self.tail, cv2.TM_CCOEFF_NORMED))
+        p = img[y:y + self.tail.shape[0], x:x + self.tail.shape[1]].astype(np.int16)
+        return score > .6 and (p[..., 0] - p[..., 1:].max(axis=2)).mean() > 8
+
+    def number(self, img, ocr):
+        """img: RGB from area(SPOT) without our labels. The number written in the middle, or None."""
+        from PIL import Image
+        k = img.shape[0] / self.SPOT[3]
+        a = np.asarray(img)[round(29 * k):round(64 * k), round(100 * k):round(200 * k)]      # between the golden ornaments
+        a = np.pad(255 - a.min(axis=2), round(14 * k), constant_values=245)                  # gold has little blue: it fades
+        for zoom in (3, 2, 4, 1.5):                           # Windows may lose the text at one size and see it at another
+            pic = Image.fromarray(a).resize((round(a.shape[1] * zoom / k), round(a.shape[0] * zoom / k)), Image.BICUBIC).convert("RGB")
+            t = "".join(text for text, *_ in sorted(ocr(pic), key=lambda q: q[1]))
+            t = re.sub(r"[ .,'\u00a0\u202f]", "", t).replace("O", "0").replace("o", "0")
+            if re.fullmatch(r"[0-9]{1,6}", t):
+                return int(t)
+        return None
+
+    def see(self, n):
+        """One look at the number. A little more than before is believed at once, anything else when seen twice."""
+        if n is None:
+            self.missed += 1
+            if self.missed >= 3:
+                self.value = self.last = None
+            return self.value
+        self.missed = 0
+        if n == self.last or self.value is not None and self.value <= n <= self.value * 1.5 + 300:
+            self.value = n
+        self.last = n
+        return self.value

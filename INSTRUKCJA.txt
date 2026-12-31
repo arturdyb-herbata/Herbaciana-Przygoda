@@ -1,4 +1,4 @@
-﻿Herbaciana Przygoda  (wersja 1.9.47, dawniej PoE2 Runeshape Overlay)
+﻿Herbaciana Przygoda  (wersja 1.9.48, dawniej PoE2 Runeshape Overlay)
 ==========================================
 
 Co robi:
@@ -92,6 +92,8 @@ PASEK DOŚWIADCZENIA
 - Gdy wyjdziesz z mapy, pierścień rozbłyśnie i na kilka sekund zobaczysz, ile dała, np. "+1,8% w 4 min".
 - Zielony kawałek i liczba, np. +1,5% = zdobyte na tej mapie. Po wyjściu z niej, minutę bez doświadczenia, robi się niebieski (poprzednia mapa),
   a następny zielony zaczyna się od nowa. Czaszka i czerwony kawałek = tyle zabrała śmierć; maleją, gdy odrabiasz.
+- Na mapie z rytuałami nad paskiem stoi mały pasek "Tribute" z ilością, którą masz. Pasek doświadczenia zasłania
+  tę liczbę w grze, więc program odczytuje ją i pokazuje wyżej. Odświeża się co 2 sekundy. Na padzie na razie go nie ma.
 - Czas do następnego poziomu to czas na mapach. Liczy go z ostatnich 20 minut na mapach (żeby nie skakał), a pokazuje po 2 minutach.
   Kryjówka, miasto, AFK i stanie w miejscu się nie liczą. Po 10 minutach bez doświadczenia zaczyna od nowa.
 - Procent odczytuje z ekranu, a poziom z dziennika gry (logs/Client.txt): bierze z niego tylko wiersze
