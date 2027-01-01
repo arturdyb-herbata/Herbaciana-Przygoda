@@ -44,7 +44,7 @@ import swiatynia
 import wyglad
 import zarobek
 
-VERSION = "1.9.49"
+VERSION = "1.9.50"
 PAGE = "https://arturdyb-herbata.github.io/Herbaciana-Przygoda/"
 RELEASES = "https://api.github.com/repos/arturdyb-herbata/Herbaciana-Przygoda/releases/latest"
 
@@ -579,6 +579,32 @@ def bars_moved(old, new, k):
         return None
     mid = lambda v: sorted(v)[len(v) // 2]
     return mid([q[2] - p[2] for p, q in best[1]]), mid([q[1] - p[1] for p, q in best[1]])
+
+
+def bars_fit(old, new, k):
+    """Where a point of the old picture is in the new one: (size, right, down), new = old * size + shift, or None.
+    The window grows while it opens, so its bars may also stand at other distances than before."""
+    if old and len(old) == len(new):
+        a, b = [(q[1] + q[3]) / 2 for q in old], [(q[1] + q[3]) / 2 for q in new]
+        size = (b[-1] - b[0]) / (a[-1] - a[0]) if len(a) > 1 else 1.0
+        down = b[0] - a[0] * size
+        if .8 < size < 1.25 and all(abs(x * size + down - y) <= 3 * k for x, y in zip(a, b)) \
+                and all(abs((p[3] - p[1]) * size - (q[3] - q[1])) <= 6 * k for p, q in zip(old, new)):
+            return size, new[0][2] - old[0][2] * size, down
+    gone = bars_moved(old, new, k)
+    return (1.0, *gone) if gone else None
+
+
+def standing(img, ox, oy):
+    """(img, ox, oy, bars): the window may still be sliding in, so wait a moment until its bars stand."""
+    at = bar_boxes(img)
+    for _ in range(6):
+        time.sleep(.08)
+        img, ox, oy = capture_primary()
+        was, at = at, bar_boxes(img)
+        if at == was:
+            break
+    return img, ox, oy, at
 
 
 def bar_text(img, box):
@@ -1767,7 +1793,7 @@ class Overlay:
         self.auto_shown = False
         self.hide_job = None
         self.popup_job = None
-        self.last_rows = []
+        self.last_rows, self.bars_at = [], []         # bars_at: where the bars were when the prices were put there
         self.pending, self.logged = None, False
         self.charms = CharmCounter()
         self.money = zarobek.Zarobek(MONEY_FILE, self.prices.div, DAYS_FILE)
@@ -1932,11 +1958,11 @@ class Overlay:
                 self._draw(new)
         elif kind == "moved":                      # the reward window went somewhere else: the prices go with it
             if self.visible and self.last_rows:
-                dx, dy = payload
+                size, dx, dy = payload
                 for r in self.last_rows:
-                    r["x"], r["y"] = r["x"] + dx, r["y"] + dy
+                    r["x"], r["y"], r["w"], r["h"] = r["x"] * size + dx, r["y"] * size + dy, r["w"] * size, r["h"] * size
                     if r.get("runes"):
-                        r["runes"] = [(n, x + dx, y + dy, q) for n, x, y, q in r["runes"]]
+                        r["runes"] = [(n, round(x * size + dx), round(y * size + dy), round(q * size)) for n, x, y, q in r["runes"]]
                 self._draw(self.last_rows)
         elif kind == "settings":
             self.settings_menu(payload)
@@ -2145,6 +2171,7 @@ class Overlay:
             done.set()
 
     def hide(self):
+        self.bars_at = []
         self.auto_shown = False
         self.pending, self.logged = None, False
         self._clear("rewards")
@@ -3028,7 +3055,8 @@ class Overlay:
     def _work(self):
         try:
             self.prices.ensure_fresh()
-            img, ox, oy = capture_primary()
+            self.bars_at = []
+            img, ox, oy, at = standing(*capture_primary())
             lines, rows = read_rewards(img, ox, oy, self.prices)
             if not rows:
                 try:
@@ -3043,6 +3071,7 @@ class Overlay:
                 self.q.put(("show", (rows, None)))
                 self._after_found(rows, log=False)
                 self._add_runes(img, ox, oy, lines, rows)
+                self.bars_at = at                  # from now on watch() keeps the prices next to the window
         except Exception as e:
             self.q.put(("msg", f"Błąd: {e}"))
 
@@ -3061,11 +3090,24 @@ class Overlay:
         self.q.put(("runes", (rows, new or rows)))
 
     # automatic detection of the reward window (background thread)
+    def _follow(self, img, ox, oy):
+        """The reward window went somewhere else or grew: tell the prices to go with it."""
+        if not self.bars_at:
+            return
+        k, now_at = img.height / 1252, bar_boxes(img)
+        fit = bars_fit(self.bars_at, now_at, k)
+        if not fit:
+            return
+        size, dx, dy = fit
+        gone = max(max(abs(q[i] * size + d - q[i]) for i, d in ((2, dx), (1, dy), (3, dy))) for q in self.bars_at)
+        if gone > 1.5 * k:
+            self.bars_at = now_at
+            self.q.put(("moved", (size, dx + ox * (1 - size), dy + oy * (1 - size))))
+
     def watch(self):
         shown_bars = 0
         last_fail = looked = 0.0
         there, turn = False, 0
-        at = []                                              # where the bars were when the prices were put there
         while True:
             time.sleep(CHECK_EVERY_SEC)
             try:
@@ -3092,23 +3134,17 @@ class Overlay:
                     if bars < max(3, shown_bars * 0.5):      # window closed
                         shown_bars = 0
                         self.q.put(("hide", None))
-                    elif at:
-                        k, now_at = img.height / 1252, bar_boxes(img)
-                        gone = bars_moved(at, now_at, k)
-                        if gone and max(map(abs, gone)) > 1.5 * k:
-                            at = now_at
-                            self.q.put(("moved", gone))
+                    else:
+                        self._follow(img, ox, oy)
                     continue
-                if self.visible or bars < 6 or time.time() - last_fail < 2.0:
+                if self.visible:                             # prices from the key
+                    self._follow(img, ox, oy)
+                    continue
+                if bars < 6 or time.time() - last_fail < 2.0:
                     continue
                 self.prices.ensure_fresh()
-                at = bar_boxes(img)
-                for _ in range(6):                           # the window may still be sliding in: read it when it stands
-                    time.sleep(.08)
-                    img, ox, oy = capture_primary()
-                    was, at = at, bar_boxes(img)
-                    if at == was:
-                        break
+                self.bars_at = []
+                img, ox, oy, at = standing(img, ox, oy)
                 lines, rows = read_rewards(img, ox, oy, self.prices)
                 try:   # last OCR result, handy when something is not priced
                     with open(os.path.join(HERE, "ostatni_odczyt.txt"), "w", encoding="utf-8") as f:
@@ -3120,6 +3156,7 @@ class Overlay:
                     self.q.put(("autoshow", rows))
                     self._after_found(rows, log=True)
                     self._add_runes(img, ox, oy, lines, rows)
+                    self.bars_at = at
                 else:
                     last_fail = time.time()
             except Exception as e:
